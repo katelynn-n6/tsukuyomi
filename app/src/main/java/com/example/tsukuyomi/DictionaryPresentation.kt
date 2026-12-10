@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -54,6 +55,13 @@ class DictionaryPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Touch works, but the bottom window never takes key focus — so
+        // gamepad buttons always reach the activity instead of clicking
+        // whatever was last tapped down here.
+        window?.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        )
         val composeView = ComposeView(activity).apply {
             setViewCompositionStrategy(
                 ViewCompositionStrategy.DisposeOnDetachedFromWindow
@@ -73,7 +81,8 @@ class DictionaryPresentation(
                             subsPicked = activity.subsPicked.value,
                             subOffsetMs = activity.subOffsetMs.value,
                             onNudgeSubs = { activity.subOffsetMs.value += it },
-                            onAlignSubs = activity::alignSubsToNow
+                            onAlignSubs = activity::alignSubsToNow,
+                            onExportToAnki = activity::exportToAnki
                         )
                     }
                 }
@@ -92,7 +101,8 @@ fun DictionaryScreen(
     subsPicked: Boolean,
     subOffsetMs: Long = 0,
     onNudgeSubs: (Long) -> Unit = {},
-    onAlignSubs: () -> Unit = {}
+    onAlignSubs: () -> Unit = {},
+    onExportToAnki: (TokenWord) -> Unit = {}
 ) {
     val pos = clock.positionMs + subOffsetMs
     // Keep the last line on screen between cues — no strobing, no dimming.
@@ -139,21 +149,29 @@ fun DictionaryScreen(
                 }
             } else {
 
-            // Subtitle sync: "Subs start here" snaps the first cue to the
-            // current moment (for big offsets); the ½s nudges handle the rest.
+            // Subtitle sync row: collapsible so the words get the room.
+            val syncShown = SharedState.syncControlsVisible.value
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ChipButton("Subs start here", onAlignSubs, highlight = true)
-                ChipButton("-0.5s", onClick = { onNudgeSubs(+500) })
-                ChipButton("+0.5s", onClick = { onNudgeSubs(-500) })
-            }
-            if (subOffsetMs != 0L) {
-                Text(
-                    subOffsetLabel(subOffsetMs),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (syncShown) {
+                    ChipButton("Subs start here", onAlignSubs, highlight = true)
+                    ChipButton("-0.5s", onClick = { onNudgeSubs(+500) })
+                    ChipButton("+0.5s", onClick = { onNudgeSubs(-500) })
+                }
+                // The offset sits right-aligned, plain text, never on a chip.
+                Spacer(Modifier.weight(1f))
+                if (subOffsetMs != 0L) {
+                    Text(
+                        subOffsetLabel(subOffsetMs),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                ChipButton(
+                    label = if (syncShown) "hide ◂" else "sync ▸",
+                    onClick = { SharedState.syncControlsVisible.value = !syncShown }
                 )
             }
 
@@ -179,14 +197,19 @@ fun DictionaryScreen(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     words.forEach { word ->
                         if (isClickableWord(word.surface)) {
-                            // Tappable words get chips; the selected one turns gold.
+                            // Selected word turns gold; mined words keep a
+                            // faint gold tint afterward.
                             val selected = SharedState.selectedWord.value == word
+                            val mined = SharedState.minedWords.value.contains(word.baseForm)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(
-                                        if (selected) MaterialTheme.colorScheme.secondary
-                                        else MaterialTheme.colorScheme.primaryContainer
+                                        when {
+                                            selected -> MaterialTheme.colorScheme.secondary
+                                            mined -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                                            else -> MaterialTheme.colorScheme.primaryContainer
+                                        }
                                     )
                                     .clickable {
                                         clock.pause()
@@ -263,6 +286,8 @@ fun DictionaryScreen(
                                 )
                             }
                         }
+                        // One-tap export: word + sentence + video frame -> AnkiDroid.
+                        ChipButton("＋ Anki", onClick = { onExportToAnki(word) }, highlight = true)
                     }
                 }
             }
@@ -299,7 +324,7 @@ fun ChipButton(
 
 // Look up a tapped token: base form first, then the surface, then the reading.
 // Particles prefer kana-only entries so は gives the particle, not 羽 (feather).
-private fun lookupWord(word: TokenWord): List<JmdictDictionary.Entry> {
+fun lookupWord(word: TokenWord): List<JmdictDictionary.Entry> {
     val base = word.baseForm.takeIf { it.isNotBlank() && it != "*" } ?: word.surface
     return JmdictDictionary.lookup(base, preferKanaOnly = word.isParticle)
         .ifEmpty { JmdictDictionary.lookup(word.surface, preferKanaOnly = word.isParticle) }

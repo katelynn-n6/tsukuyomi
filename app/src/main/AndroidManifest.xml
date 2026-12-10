@@ -2,6 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Android 11+ package visibility: we need to see AnkiDroid to export. -->
+    <queries>
+        <package android:name="com.ichi2.anki" />
+    </queries>
+
+    <!-- AnkiDroid's ContentProvider permission; requested at runtime. -->
+    <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
+
+
     <application
         android:allowBackup="true"
         android:largeHeap="true"
@@ -12,6 +21,18 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Tsukuyomi">
+
+    <!-- Serve captured frames to AnkiDroid via content:// URIs. -->
+    <provider
+        android:name="androidx.core.content.FileProvider"
+        android:authorities="${applicationId}.fileprovider"
+        android:exported="false"
+        android:grantUriPermissions="true">
+        <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/file_paths" />
+    </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

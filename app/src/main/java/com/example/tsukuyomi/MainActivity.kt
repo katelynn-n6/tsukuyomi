@@ -1,6 +1,7 @@
 package com.example.tsukuyomi
 
 import android.app.Presentation
+import android.widget.Toast
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
@@ -12,6 +13,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
+import androidx.core.app.ActivityCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -65,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import com.ichi2.anki.FlashCardsContract
+import com.ichi2.anki.api.AddContentApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -99,13 +103,31 @@ class MainActivity : ComponentActivity() {
     // Shared with VideoScreen so the gamepad can toggle the control bar.
     val controlsVisible = mutableStateOf(false)
 
+    // Video frame surface, for Anki screenshot capture.
+    private var videoTextureView: TextureView? = null
+    private var pendingAnkiExport: TokenWord? = null
+
+    // Current session's picks, for the per-video library.
+    private var currentVideoUri: Uri? = null
+    private var currentSubsUri: Uri? = null
+
+    // True while one of OUR overlays (picker, permission dialog) covers us;
+    // lets onStop tell them apart from the user leaving the app.
+    private var overlayLaunch = false
+
     private val openVideo = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onVideoPicked(uri) }
+    ) { uri ->
+        overlayLaunch = false
+        if (uri != null) onVideoPicked(uri)
+    }
 
     private val openSubtitles = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onSubtitlesPicked(uri) }
+    ) { uri ->
+        overlayLaunch = false
+        if (uri != null) onSubtitlesPicked(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,6 +144,9 @@ class MainActivity : ComponentActivity() {
         playerClock = PlayerClock(player, lifecycleScope)
         fakeClock = PlaybackClock(lifecycleScope)
         clockState.value = fakeClock
+
+        // Per-video library: remembered subs, offsets, and positions.
+        Library.init(this)
 
         // Load Kuromoji, then JMdict, in the background.
         lifecycleScope.launch {
@@ -144,6 +169,7 @@ class MainActivity : ComponentActivity() {
                         controlsVisible = controlsVisible,
                         onStart = ::startVideo,
                         onExit = ::exitToSetup,
+                        onTextureReady = { videoTextureView = it },
                         onOpenVideo = { pickVideo() },
                         onOpenSubtitles = { pickSubtitles() },
                         modifier = Modifier.padding(innerPadding)
@@ -154,10 +180,12 @@ class MainActivity : ComponentActivity() {
     }
 
     fun pickVideo() {
+        overlayLaunch = true
         openVideo.launch(arrayOf("video/*"))
     }
 
     fun pickSubtitles() {
+        overlayLaunch = true
         openSubtitles.launch(
             arrayOf("application/x-subrip", "application/octet-stream", "text/plain")
         )
@@ -179,20 +207,71 @@ class MainActivity : ComponentActivity() {
     }
 
     // Pick without playing: the setup flow starts the video later.
+    // A previously-watched video restores its subs, sync, and position.
     private fun onVideoPicked(uri: Uri) {
+        currentVideoUri = uri
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
         videoName.value = displayName(uri)
         android.util.Log.d("Tsukuyomi", "video picked: ${videoName.value}")
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
+
+        val saved = Library.find(uri)
+        if (saved != null) {
+            currentSubsUri = saved.subsUri?.let(Uri::parse)
+            subsName.value = saved.subsName
+            subsPicked.value = saved.subsUri != null
+            subOffsetMs.value = saved.subOffsetMs
+            currentSubsUri?.let { subUri ->
+                runCatching {
+                    val raw = contentResolver.openInputStream(subUri)
+                        ?.bufferedReader()?.use { it.readText() }
+                    if (raw != null) cuesState.value = SrtParser.parse(raw)
+                }
+            }
+            if (saved.positionMs > 0) player.seekTo(saved.positionMs)
+        }
         player.playWhenReady = videoLoaded.value
     }
 
     private fun onSubtitlesPicked(uri: Uri) {
+        currentSubsUri = uri
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
         subsName.value = displayName(uri)
         subsPicked.value = true
+        // A fresh pairing starts un-synced; "Subs start here" fixes it.
+        subOffsetMs.value = 0
         val raw = contentResolver.openInputStream(uri)
             ?.bufferedReader()?.use { it.readText() } ?: return
         cuesState.value = SrtParser.parse(raw)
+        persistLibraryState()
+    }
+
+    // Remember subs/offset/position for the current video.
+    private fun persistLibraryState() {
+        val uri = currentVideoUri ?: return
+        val entry = Library.find(uri)
+            ?: Library.Entry(
+                videoUri = uri.toString(),
+                videoName = videoName.value,
+                subsUri = null,
+                subsName = null,
+                subOffsetMs = 0,
+                positionMs = 0
+            )
+        entry.subsUri = currentSubsUri?.toString()
+        entry.subsName = subsName.value
+        entry.subOffsetMs = subOffsetMs.value
+        entry.positionMs = if (videoLoaded.value) player.currentPosition else entry.positionMs
+        Library.upsert(entry)
     }
 
     private fun startVideo() {
@@ -204,6 +283,7 @@ class MainActivity : ComponentActivity() {
 
     // Back out of the video to the setup screen.
     private fun exitToSetup() {
+        persistLibraryState()
         player.pause()
         videoLoaded.value = false
         WindowCompat.getInsetsController(window, window.decorView)
@@ -216,6 +296,9 @@ class MainActivity : ComponentActivity() {
 
     // AYN Thor gamepad -> video controls.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // B must never quit the app — leaving is Home's job. Swallow it
+        // on the setup screen where Android would otherwise treat it as Back.
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B && !videoLoaded.value) return true
         if (!videoLoaded.value) return super.onKeyDown(keyCode, event)
         val clock = clockState.value
         when (keyCode) {
@@ -257,6 +340,71 @@ class MainActivity : ComponentActivity() {
             if (direction > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
             AudioManager.FLAG_SHOW_UI
         )
+    }
+
+    private fun currentCueText(): String {
+        val pos = (clockState.value?.positionMs ?: 0L) + subOffsetMs.value
+        return cuesState.value.lastOrNull { it.startMs <= pos }?.text ?: ""
+    }
+
+    // Send the selected word to AnkiDroid with its sentence and frame.
+    fun exportToAnki(word: TokenWord) {
+        if (!AnkiExporter.isInstalled(this)) {
+            Toast.makeText(this, "AnkiDroid not installed", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!AnkiExporter.hasPermission(this)) {
+            pendingAnkiExport = word
+            overlayLaunch = true
+            ActivityCompat.requestPermissions(
+                this, arrayOf(FlashCardsContract.READ_WRITE_PERMISSION), 501
+            )
+            return
+        }
+        lifecycleScope.launch {
+            val match = lookupWord(word).firstOrNull()
+            val card = MineCard(
+                word = word,
+                sentence = currentCueText(),
+                source = "${videoName.value ?: "video"} · ${formatTime(clockState.value?.positionMs ?: 0)}",
+                reading = match?.kana?.joinToString("・") ?: kataToHira(word.reading),
+                meaning = match?.senses?.take(3)?.joinToString("; ") ?: "(no entry)"
+            )
+            val frame = videoTextureView?.bitmap
+            AnkiExporter.export(this@MainActivity, card, frame)
+                .onSuccess {
+                    SharedState.minedWords.value =
+                        SharedState.minedWords.value + word.baseForm
+                    Toast.makeText(this@MainActivity, "Added to Anki ☾", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure {
+                    Toast.makeText(this@MainActivity, "Anki export failed", Toast.LENGTH_SHORT).show()
+                }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        overlayLaunch = false
+        if (requestCode == 501 && grantResults.firstOrNull() ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingAnkiExport?.let { exportToAnki(it) }
+        }
+        pendingAnkiExport = null
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (videoLoaded.value) persistLibraryState()
+        // Only release the bottom screen when the user genuinely leaves;
+        // our own pickers/dialogs keep it alive.
+        if (!overlayLaunch) {
+            presentation?.dismiss()
+            presentation = null
+        }
     }
 
     private fun displayName(uri: Uri): String? {
@@ -307,6 +455,7 @@ fun VideoScreen(
     controlsVisible: MutableState<Boolean>,
     onStart: () -> Unit,
     onExit: () -> Unit,
+    onTextureReady: (TextureView) -> Unit,
     onOpenVideo: () -> Unit,
     onOpenSubtitles: () -> Unit,
     modifier: Modifier = Modifier
@@ -383,7 +532,10 @@ fun VideoScreen(
                 AndroidView(
                     modifier = Modifier.aspectRatio(videoAspect),
                     factory = { ctx ->
-                        TextureView(ctx).also { player.setVideoTextureView(it) }
+                        TextureView(ctx).also {
+                            player.setVideoTextureView(it)
+                            onTextureReady(it)
+                        }
                     }
                 )
                 // The subtitle, mirrored so your eyes stay on the video.
