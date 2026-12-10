@@ -676,25 +676,28 @@ fun VideoScreen(
             ) {
                 Text("☾", fontSize = 40.sp, color = MaterialTheme.colorScheme.primary)
                 Text("月読", fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
-                FileCard(
-                    title = "映像 · Video",
-                    filename = videoName,
-                    icon = { PlayIcon(Color.White) },
-                    onClick = onOpenVideo,
-                    highlight = videoName == null
-                )
-                FileCard(
-                    title = "字幕 · Subtitles",
-                    filename = subsName,
-                    icon = { SubsIconLines(Color.White) },
-                    onClick = onOpenSubtitles
-                )
-                FileCard(
-                    title = "英語 · English (optional)",
-                    filename = enSubsName,
-                    icon = { SubsIconLines(Color.White) },
-                    onClick = onOpenEnglishSubtitles
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(0.85f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    FileCard(
+                        title = "映像 · Video",
+                        filename = videoName,
+                        icon = { PlayIcon(Color.White) },
+                        onClick = onOpenVideo,
+                        highlight = videoName == null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FileCard(
+                        title = "字幕 · Subtitles",
+                        filename = subsName,
+                        icon = { SubsIconLines(Color.White) },
+                        onClick = onOpenSubtitles,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                // English is optional, so it gets a slimmer line of its own.
+                EnglishCard(filename = enSubsName, onClick = onOpenEnglishSubtitles)
                 // Always visible: gold and live once a video is chosen,
                 // dimmed and inert until then.
                 Box(Modifier.alpha(if (videoName != null) 1f else 0.4f)) {
@@ -1123,7 +1126,8 @@ fun FileCard(
     filename: String?,
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth(0.85f)
 ) {
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -1131,9 +1135,7 @@ fun FileCard(
             containerColor = if (highlight) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceVariant
         ),
-        modifier = Modifier
-            .fillMaxWidth(0.85f)
-            .clickable(onClick = onClick)
+        modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1159,6 +1161,49 @@ fun FileCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+// The optional English pairing: a slim one-line card, since most
+// episodes either don't need it or get it remembered from last time.
+@Composable
+fun EnglishCard(filename: String?, onClick: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        modifier = Modifier
+            .fillMaxWidth(0.85f)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) { SubsIconLines(Color.White) }
+            Column {
+                Text(
+                    "英語 · English (optional)",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    filename ?: "tap to add — not required",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
