@@ -1,77 +1,60 @@
 # 月読 TSUKUYOMI
 
-A dual-screen Japanese sentence-mining video player, built for the **AYN Thor** handheld.
+A dual-screen Japanese sentence-mining video player for the AYN Thor handheld.
 
-Tsukuyomi turns the Thor into a dedicated immersion station: anime plays on the top screen with subtitles rendered over the video, while the bottom screen shows the same line broken into tappable words with full dictionary lookups. Tap a word, playback pauses, and the definition appears — the complete sentence-mining loop, no second device, no window juggling.
+Anime plays on the top screen with subtitles over the video. The same line shows up on the bottom screen, split into tappable words with dictionary lookups. Tap a word, playback pauses, the definition appears. That's the whole mining loop on one device.
 
 Named after the Shinto moon deity and inspired by Sailor Moon.
 
-## The loop
+## How it works
 
-1. **Setup** — pick a video (映像), its SRT file (字幕), and optionally an English SRT (英語) from the device's storage. Previously-watched videos appear in a Continue-watching list — tap one and it drops straight back into the episode at your saved position (a `···` popover with a confirmation modal forgets entries). Settings (target deck, subtitle size, autoplay) live behind the gear at the top right.
-2. **Watch** — video plays full-screen on pure OLED black, subtitles over it with a thick outline; the paired English line, when present, sits just above. **Gamepad X** toggles it without leaving the video.
-3. **Mine** — the current subtitle line appears on the bottom screen, split into words. Tap any word: playback pauses and a dictionary card shows the reading, part of speech, and definitions. With no English subs paired, a **gloss** chip assembles a word-by-word translation from JMdict instead.
-4. **Export** — tap ＋Anki and the word lands in AnkiDroid with its reading, meanings, the full sentence, a screenshot of the exact scene, **audio of the line sliced straight from the show**, and the source+timestamp — one tap, gold card done.
+1. **Setup.** Pick a video (映像), an SRT file (字幕), and optionally an English SRT (英語). Episodes you've watched before show up in a Continue-watching list: tap one and you're back in it at your saved position, subtitles and sync included. Settings (Anki deck, subtitle size, autoplay) are behind the gear in the corner.
+2. **Watch.** Full-screen video on pure black, subtitles outlined for readability. If you paired an English SRT, its line sits above the Japanese one. Press X on the gamepad to show or hide it.
+3. **Mine.** The bottom screen shows the current line as tappable words. Tap any word to pause and get the reading and definitions. No English subs on hand? The gloss chip builds a rough word-by-word translation from the dictionary instead.
+4. **Export.** Tap ＋Anki and the word lands in AnkiDroid with its reading, meanings, the sentence, a screenshot of the scene, and audio clipped straight from the video.
 
-## Screens
-
-| Top display | Bottom display |
-|---|---|
-| Setup: file cards → Start | Setup: subtitle preview (sanity-check the right episode) |
-| Video + outlined subtitle, tap for seek bar | Tappable words, dictionary cards, subtitle sync tools |
+Words you've already exported keep a faint gold tint in the subtitle line, so you can see at a glance what you've mined.
 
 ## Controls
 
-The Thor is a gaming handheld first, so the gamepad is a first-class citizen:
+The gamepad is a first-class citizen here.
 
-- **D-pad ← →** — previous / next sentence: playback jumps to the line's start and pauses, so fast lines can be caught and mined. Press again to walk back line by line; A resumes. **Hold** the stick and it becomes a ~25x speed scrub.
-- **L1 / R1, L2 / R2** — seek ±10s (coarse scrubbing)
-- **D-pad ↑ ↓** — volume
-- **A** — play / pause
-- **B** — exit to setup
-- **X** — toggle the English line (when one is paired); tap the screen for the control bar
-- **Y** — "starts here" resync: the current track's first line is declared to start at this moment — no matter how far off the SRT was. A JP/EN switch on the bottom screen picks which track gets moved.
+- **D-pad ← →**: jump to the previous/next sentence and pause there. A fast line slipped by? Catch it, mine it, press A to resume. Hold the stick to speed-scrub at roughly 25x.
+- **L1/R1, L2/R2**: seek ±10s
+- **D-pad ↑ ↓**: volume
+- **A**: play/pause
+- **B**: exit to setup
+- **X**: toggle the English line
+- **Y**: "starts here" resync (see below)
+- Tap the screen: seek bar and transport controls
 
-Subtitle sync lives on the bottom screen behind the `[=]` mark (the same subs icon as the setup cards). Expanded, one line carries it all: a JP/EN switch that aims the tools, a gold flag button (first line of that track starts at the paused moment), `−`/`+` half-second nudges, and the live offset readout right beside them. Each track keeps its own offset, remembered per video. The English line has its own timing and never inherits the Japanese file's offset.
-
-Subtitle timing can also be nudged in half-second steps, or snapped wholesale with **Subs start here**: pause at the moment the first line is spoken, tap once, done — no matter how far off the file was. The sync and pairing are remembered per video, so you only ever do it once per episode.
-
-Exported words keep a faint gold tint in the subtitle line — you can see at a glance which vocabulary you've already mined.
+Subtitle sync lives on the bottom screen behind the `[=]` mark, the same icon the setup screen uses for subs cards. Open it and you get a JP/EN switch to pick which track you're fixing, a gold flag button meaning "this track's first line starts right now", flanked by half-second nudges, with the live offset beside them. Each track keeps its own offset, remembered per video. English never inherits the Japanese file's timing, so you can fix one without breaking the other. The gamepad's Y does the same flag action for whichever track the switch is aimed at.
 
 ## Under the hood
 
-- **Kotlin + Jetpack Compose**, Material 3 with a custom moonlit dark theme and M PLUS Rounded 1c (covers both Latin and Japanese).
-- **Dual screen** via the Presentation API — the bottom display reports `FLAG_PRESENTATION`, so the app projects its dictionary UI there natively.
-- **AndroidX Media3 / ExoPlayer** for playback, rendered through a `TextureView` (the Thor's compositor mishandles SurfaceView's video layers — audio plays, screen stays black).
-- **Kuromoji (ipadic)** for tokenization — real unspaced Japanese splits into words on-device, with dictionary-base-form resolution so conjugated verbs and particles look up correctly.
-- **JMdict** (219k entries, via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), preprocessed to a compact 24 MB JSONL) parsed and indexed in memory at startup in about a second. Particle tokens prefer kana-only entries, so は is the topic particle, not 羽 (feather).
-- **AnkiDroid** via its ContentProvider API — a Tsukuyomi note type and deck are created automatically on first export (the deck is configurable in settings); the current video frame is attached via `TextureView.getBitmap()` through a FileProvider.
-- **Sentence audio** — the current line's audio is sliced from the video with `MediaExtractor`/`MediaMuxer` (samples copied 1:1, no re-encode) and attached to the card. AAC only; other codecs export a silent card rather than fail.
-- **Per-video library** — a small JSON store remembers each video's subtitle pairings, sync offset, and watch position.
+- Kotlin + Jetpack Compose, Material 3, a moonlit dark theme, M PLUS Rounded 1c for both Latin and Japanese.
+- Dual screen via the Presentation API. The Thor's bottom display reports `FLAG_PRESENTATION`, so the dictionary UI is projected onto it natively.
+- Media3/ExoPlayer rendered through a `TextureView`. (SurfaceView breaks on this device: audio plays, screen stays black.)
+- Kuromoji (ipadic) tokenizes real unspaced Japanese on-device, resolving dictionary base forms so conjugated verbs look up correctly.
+- JMdict (219k entries, via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), preprocessed to a compact 24 MB JSONL) loads and indexes in memory in about a second. Particles prefer kana-only entries, so は is the topic particle, not 羽 (feather).
+- AnkiDroid via its ContentProvider API. The note type and deck are created on first export, and the deck name is configurable in settings.
+- Card audio is sliced from the video with `MediaExtractor`/`MediaMuxer`, samples copied as-is with no re-encode. AAC only; anything else exports a silent card rather than failing.
+- A small JSON store remembers each video's subtitle pairings, sync offsets, and watch position.
 
 ## Building
 
-Requires Android Studio (or just the SDK + a JDK 17+ and Gradle from the wrapper).
+Needs the Android SDK and JDK 17+, or just Android Studio.
 
 ```
 ./gradlew :app:installDebug
 ```
 
-Install on the device with USB debugging enabled, or use Android Studio's Run. The JMdict and tokenizer data ship inside the APK (~55 MB) so everything works fully offline.
+Install over USB with debugging enabled, or use Android Studio's Run. The dictionary and tokenizer data ship inside the APK (~55 MB), so everything works fully offline.
 
-## Status
+## Roadmap
 
-- [x] Dual-screen rendering + touch on both displays
-- [x] SRT parsing, playback-synced subtitles, tap-to-pause
-- [x] Kuromoji tokenization + JMdict lookups
-- [x] Media3 video, immersive mode, gamepad controls, subtitle resync
-- [x] AnkiDroid export: word + reading + meanings + sentence + screenshot
-- [x] Sentence audio for cards
-- [x] Settings (target deck, subtitle appearance, autoplay)
-- [x] Recent-episodes list on the setup screen
-- [x] English subtitle pairing + JMdict gloss fallback
-- [ ] Optional cloud translation (DeepL) when a fluent sentence is wanted
+- Optional cloud translation (DeepL) for fluent sentences when no English subs exist
 
 ## Dictionary data license
 
-This project uses the [JMdict/EDICT](http://www.edrdg.org/jmdict/edict.html) and related dictionary files, which are the property of the Electronic Dictionary Research and Development Group, and are used in conformance with the Group's license (Creative Commons Attribution-ShareA licence).
+JMdict/EDICT and related dictionary files are the property of the Electronic Dictionary Research and Development Group and are used under their license (CC Attribution-ShareAlike). See [EDRDG](http://www.edrdg.org/jmdict/edict.html).
