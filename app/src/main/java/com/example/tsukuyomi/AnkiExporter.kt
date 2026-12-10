@@ -22,7 +22,6 @@ data class MineCard(
 object AnkiExporter {
 
     const val MODEL_NAME = "Tsukuyomi"
-    const val DECK_NAME = "Tsukuyomi"
     private val FIELDS = arrayOf(
         "Expression", "Reading", "Meaning", "Sentence", "Screenshot", "Audio", "Source"
     )
@@ -38,7 +37,8 @@ object AnkiExporter {
     suspend fun export(
         context: Context,
         card: MineCard,
-        frame: Bitmap?
+        frame: Bitmap?,
+        audio: File? = null
     ): Result<Long> = withContext(Dispatchers.IO) {
         runCatching {
             val api = AddContentApi(context)
@@ -57,13 +57,23 @@ object AnkiExporter {
                 api.addMediaFromUri(uri, "tsukuyomi_${card.word.baseForm}", "image")
             } ?: ""
 
+            val audioField = audio?.let { file ->
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context, "${context.packageName}.fileprovider", file
+                )
+                context.grantUriPermission(
+                    "com.ichi2.anki", uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                api.addMediaFromUri(uri, "tsukuyomi_audio_${card.word.baseForm}", "audio")
+            } ?: ""
+
             val fields = arrayOf(
                 card.word.surface,
                 card.reading,
                 card.meaning,
                 card.sentence,
                 screenshotField,
-                "", // audio: phase 5 follow-up
+                audioField,
                 card.source
             )
             api.addNote(modelId, deckId, fields, setOf("tsukuyomi"))
@@ -94,8 +104,8 @@ object AnkiExporter {
 
     private fun findOrCreateDeck(api: AddContentApi): Long? {
         val existing = api.deckList?.entries
-            ?.firstOrNull { it.value == DECK_NAME }?.key
-        return existing ?: api.addNewDeck(DECK_NAME)
+            ?.firstOrNull { it.value == Settings.deckName }?.key
+        return existing ?: api.addNewDeck(Settings.deckName)
     }
 
     private fun saveFrame(context: Context, frame: Bitmap): Uri? {

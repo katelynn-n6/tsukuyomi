@@ -29,6 +29,7 @@ class PlaybackClock(private val scope: CoroutineScope) : Clock {
     override fun toggle() { playing = !playing }
     override fun pause() { playing = false }
     override fun seekBy(deltaMs: Long) { positionMs = (positionMs + deltaMs).coerceAtLeast(0) }
+    override fun seekTo(positionMs: Long) { this.positionMs = positionMs.coerceAtLeast(0) }
 
     companion object { private const val TICK_MS = 100L }
 }

@@ -7,6 +7,7 @@ import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.view.Display
 import android.view.InputDevice
@@ -39,14 +40,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -59,9 +66,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,8 +85,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.tsukuyomi.ui.theme.TsukuyomiTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Top screen (the Thor's default display): video playback via Media3.
@@ -99,7 +113,12 @@ class MainActivity : ComponentActivity() {
     val videoName = mutableStateOf<String?>(null)
     val subsName = mutableStateOf<String?>(null)
     val subsPicked = mutableStateOf(false)
+    val enSubsName = mutableStateOf<String?>(null)
+    val enSubsPicked = mutableStateOf(false)
+    val enCuesState = mutableStateOf<List<SubtitleCue>>(emptyList())
     val subOffsetMs = mutableStateOf(0L)
+    // English keeps its own sync, so one bad SRT never drags the other.
+    val enSubOffsetMs = mutableStateOf(0L)
     // Shared with VideoScreen so the gamepad can toggle the control bar.
     val controlsVisible = mutableStateOf(false)
 
@@ -110,6 +129,7 @@ class MainActivity : ComponentActivity() {
     // Current session's picks, for the per-video library.
     private var currentVideoUri: Uri? = null
     private var currentSubsUri: Uri? = null
+    private var currentEnSubsUri: Uri? = null
 
     // True while one of OUR overlays (picker, permission dialog) covers us;
     // lets onStop tell them apart from the user leaving the app.
@@ -127,6 +147,13 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         overlayLaunch = false
         if (uri != null) onSubtitlesPicked(uri)
+    }
+
+    private val openEnglishSubtitles = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        overlayLaunch = false
+        if (uri != null) onEnglishSubsPicked(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,6 +174,7 @@ class MainActivity : ComponentActivity() {
 
         // Per-video library: remembered subs, offsets, and positions.
         Library.init(this)
+        Settings.init(this)
 
         // Load Kuromoji, then JMdict, in the background.
         lifecycleScope.launch {
@@ -161,17 +189,23 @@ class MainActivity : ComponentActivity() {
                         player = player,
                         clock = clockState.value ?: fakeClock,
                         cues = cuesState.value,
+                        enCues = enCuesState.value,
+                        enSubOffsetMs = enSubOffsetMs.value,
                         videoLoaded = videoLoaded.value,
                         videoAspect = videoAspect.value,
                         videoName = videoName.value,
                         subsName = subsName.value,
+                        enSubsName = enSubsName.value,
                         subOffsetMs = subOffsetMs.value,
                         controlsVisible = controlsVisible,
                         onStart = ::startVideo,
                         onExit = ::exitToSetup,
+                        onResume = ::resumeRecent,
+                        onRemove = Library::remove,
                         onTextureReady = { videoTextureView = it },
                         onOpenVideo = { pickVideo() },
                         onOpenSubtitles = { pickSubtitles() },
+                        onOpenEnglishSubtitles = { pickEnglishSubtitles() },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -191,11 +225,35 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    // One-tap resync: the first subtitle starts right now.
+    fun pickEnglishSubtitles() {
+        overlayLaunch = true
+        openEnglishSubtitles.launch(
+            arrayOf("application/x-subrip", "application/octet-stream", "text/plain")
+        )
+    }
+
+    // Jump straight back into a previously-watched video, playing.
+    fun resumeRecent(videoUri: String) {
+        val uri = runCatching { Uri.parse(videoUri) }.getOrNull() ?: return
+        onVideoPicked(uri)
+        startVideo()
+    }
+
+    // One-tap resync: the first subtitle starts right now. The JP/EN
+    // selector on the bottom screen picks which track gets moved.
     fun alignSubsToNow() {
-        val first = cuesState.value.firstOrNull() ?: return
+        val targetEn = SharedState.syncTargetEn.value
+        val cues = if (targetEn) enCuesState.value else cuesState.value
+        val first = cues.firstOrNull() ?: return
         val pos = clockState.value?.positionMs ?: return
-        subOffsetMs.value = first.startMs - pos
+        if (targetEn) enSubOffsetMs.value = first.startMs - pos
+        else subOffsetMs.value = first.startMs - pos
+    }
+
+    // Half-second nudges, likewise aimed by the JP/EN selector.
+    fun nudgeSubs(deltaMs: Long) {
+        if (SharedState.syncTargetEn.value) enSubOffsetMs.value += deltaMs
+        else subOffsetMs.value += deltaMs
     }
 
     // Immersive mode: no status bar, no nav bar, video on pure black.
@@ -225,7 +283,11 @@ class MainActivity : ComponentActivity() {
             currentSubsUri = saved.subsUri?.let(Uri::parse)
             subsName.value = saved.subsName
             subsPicked.value = saved.subsUri != null
+            currentEnSubsUri = saved.enSubsUri?.let(Uri::parse)
+            enSubsName.value = saved.enSubsName
+            enSubsPicked.value = saved.enSubsUri != null
             subOffsetMs.value = saved.subOffsetMs
+            enSubOffsetMs.value = saved.enSubOffsetMs
             currentSubsUri?.let { subUri ->
                 runCatching {
                     val raw = contentResolver.openInputStream(subUri)
@@ -233,7 +295,26 @@ class MainActivity : ComponentActivity() {
                     if (raw != null) cuesState.value = SrtParser.parse(raw)
                 }
             }
+            currentEnSubsUri?.let { enUri ->
+                runCatching {
+                    val raw = contentResolver.openInputStream(enUri)
+                        ?.bufferedReader()?.use { it.readText() }
+                    if (raw != null) enCuesState.value = SrtParser.parse(raw)
+                }
+            }
             if (saved.positionMs > 0) player.seekTo(saved.positionMs)
+        } else {
+            // A brand-new video starts clean: no stale subs from the last one.
+            currentSubsUri = null
+            subsName.value = null
+            subsPicked.value = false
+            currentEnSubsUri = null
+            enSubsName.value = null
+            enSubsPicked.value = false
+            cuesState.value = emptyList()
+            enCuesState.value = emptyList()
+            subOffsetMs.value = 0
+            enSubOffsetMs.value = 0
         }
         player.playWhenReady = videoLoaded.value
     }
@@ -255,6 +336,23 @@ class MainActivity : ComponentActivity() {
         persistLibraryState()
     }
 
+    // Optional English subs: same parsing, its own cue list, shared sync.
+    private fun onEnglishSubsPicked(uri: Uri) {
+        currentEnSubsUri = uri
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        enSubsName.value = displayName(uri)
+        enSubsPicked.value = true
+        SharedState.enVisible.value = true
+        val raw = contentResolver.openInputStream(uri)
+            ?.bufferedReader()?.use { it.readText() } ?: return
+        enCuesState.value = SrtParser.parse(raw)
+        persistLibraryState()
+    }
+
     // Remember subs/offset/position for the current video.
     private fun persistLibraryState() {
         val uri = currentVideoUri ?: return
@@ -264,18 +362,25 @@ class MainActivity : ComponentActivity() {
                 videoName = videoName.value,
                 subsUri = null,
                 subsName = null,
+                enSubsUri = null,
+                enSubsName = null,
                 subOffsetMs = 0,
+                enSubOffsetMs = 0,
                 positionMs = 0
             )
         entry.subsUri = currentSubsUri?.toString()
         entry.subsName = subsName.value
+        entry.enSubsUri = currentEnSubsUri?.toString()
+        entry.enSubsName = enSubsName.value
         entry.subOffsetMs = subOffsetMs.value
+        entry.enSubOffsetMs = enSubOffsetMs.value
         entry.positionMs = if (videoLoaded.value) player.currentPosition else entry.positionMs
+        entry.lastWatched = System.currentTimeMillis()
         Library.upsert(entry)
     }
 
     private fun startVideo() {
-        player.playWhenReady = true
+        player.playWhenReady = Settings.autoplay
         clockState.value = playerClock
         videoLoaded.value = true
         hideSystemBars()
@@ -294,6 +399,35 @@ class MainActivity : ComponentActivity() {
         getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
+    /**
+     * Sentence-stepping, the mining-friendly replacement for ±10s seeks.
+     * Right lands on the next line's start; left replays the current line
+     * (if it just ended or is well underway) or steps to the previous one.
+     * Both pause, so fast lines can be caught and tapped; A resumes.
+     */
+    private fun jumpCue(forward: Boolean) {
+        val cues = cuesState.value
+        val clock = clockState.value ?: return
+        if (cues.isEmpty()) {
+            clock.seekBy(if (forward) 10_000 else -10_000)
+            return
+        }
+        val pos = clock.positionMs + subOffsetMs.value
+        val current = cues.lastOrNull { it.startMs <= pos }
+        val target = when {
+            forward -> cues.firstOrNull { it.startMs > pos }
+            current == null -> cues.firstOrNull()
+            // The line already ended (or is well underway): replay it.
+            pos > current.endMs || pos - current.startMs > 1_000 -> current
+            // Just started this line: step back to the one before.
+            else -> cues.lastOrNull { it.startMs < current.startMs } ?: cues.first()
+        }
+        target?.let {
+            clock.seekTo(it.startMs - subOffsetMs.value)
+            clock.pause()
+        }
+    }
+
     // AYN Thor gamepad -> video controls.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // B must never quit the app — leaving is Home's job. Swallow it
@@ -302,8 +436,19 @@ class MainActivity : ComponentActivity() {
         if (!videoLoaded.value) return super.onKeyDown(keyCode, event)
         val clock = clockState.value
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> { clock?.seekBy(-10_000); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { clock?.seekBy(10_000); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (event.repeatCount == 0) jumpCue(forward = false)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (event.repeatCount == 0) jumpCue(forward = true)
+                return true
+            }
+            // Coarse seeking survives on the shoulders and triggers.
+            KeyEvent.KEYCODE_BUTTON_L1 -> { clock?.seekBy(-10_000); return true }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { clock?.seekBy(10_000); return true }
+            KeyEvent.KEYCODE_BUTTON_L2 -> { clock?.seekBy(-10_000); return true }
+            KeyEvent.KEYCODE_BUTTON_R2 -> { clock?.seekBy(10_000); return true }
             KeyEvent.KEYCODE_DPAD_UP -> { volume(+1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> { volume(-1); return true }
             KeyEvent.KEYCODE_BUTTON_A -> { clock?.toggle(); return true }
@@ -317,22 +462,50 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Some controllers report the d-pad as joystick hat axes instead of keys.
+    // The d-pad and left stick both move the video: a tap steps one
+    // sentence (paused); keep holding and it becomes a fast scrub.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!videoLoaded.value) return super.onGenericMotionEvent(event)
         if (event.source and InputDevice.SOURCE_CLASS_JOYSTICK != 0) {
-            val x = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val stickX = event.getAxisValue(MotionEvent.AXIS_X)
+            val x = if (kotlin.math.abs(hatX) > kotlin.math.abs(stickX)) hatX else stickX
             val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
-            val clock = clockState.value
             when {
-                x < -0.5f -> { clock?.seekBy(-10_000); return true }
-                x > 0.5f -> { clock?.seekBy(10_000); return true }
-                y < -0.5f -> { volume(+1); return true }
-                y > 0.5f -> { volume(-1); return true }
+                x < -0.5f -> { holdSeek(forward = false); return true }
+                x > 0.5f -> { holdSeek(forward = true); return true }
+                y < -0.5f -> { stopHoldSeek(); volume(+1); return true }
+                y > 0.5f -> { stopHoldSeek(); volume(-1); return true }
+                else -> stopHoldSeek()
             }
         }
         return super.onGenericMotionEvent(event)
     }
+
+    // First touch steps a sentence; holding past ~0.6s scrubs ~25x.
+    private fun holdSeek(forward: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (hatHeldSince != 0L) return
+        hatHeldSince = now
+        jumpCue(forward)
+        scrubJob = lifecycleScope.launch {
+            delay(600)
+            val clock = clockState.value ?: return@launch
+            while (isActive) {
+                clock.seekBy(if (forward) 2_500 else -2_500)
+                delay(100)
+            }
+        }
+    }
+
+    private fun stopHoldSeek() {
+        hatHeldSince = 0L
+        scrubJob?.cancel()
+        scrubJob = null
+    }
+
+    private var hatHeldSince = 0L
+    private var scrubJob: kotlinx.coroutines.Job? = null
 
     private fun volume(direction: Int) {
         audioManager.adjustStreamVolume(
@@ -371,7 +544,22 @@ class MainActivity : ComponentActivity() {
                 meaning = match?.senses?.take(3)?.joinToString("; ") ?: "(no entry)"
             )
             val frame = videoTextureView?.bitmap
-            AnkiExporter.export(this@MainActivity, card, frame)
+            // Slice the current line's real audio from the video (cue ±0.5s,
+            // capped at 15s); a silent card still exports if this fails.
+            val audio = withContext(Dispatchers.IO) {
+                val cue = cuesState.value.lastOrNull {
+                    it.startMs <= (clockState.value?.positionMs ?: 0L) + subOffsetMs.value
+                }
+                val uri = currentVideoUri
+                if (cue == null || uri == null) null else {
+                    val start = (cue.startMs - subOffsetMs.value - 500).coerceAtLeast(0)
+                    val end = (cue.endMs - subOffsetMs.value + 500)
+                        .coerceAtMost(start + 15_000)
+                        .coerceAtLeast(start + 1_000)
+                    AudioSlicer.extract(this@MainActivity, uri, start, end)
+                }
+            }
+            AnkiExporter.export(this@MainActivity, card, frame, audio)
                 .onSuccess {
                     SharedState.minedWords.value =
                         SharedState.minedWords.value + word.baseForm
@@ -447,17 +635,23 @@ fun VideoScreen(
     player: Player,
     clock: Clock,
     cues: List<SubtitleCue>,
+    enCues: List<SubtitleCue> = emptyList(),
     videoLoaded: Boolean,
     videoAspect: Float,
     videoName: String?,
     subsName: String?,
+    enSubsName: String? = null,
     subOffsetMs: Long,
+    enSubOffsetMs: Long = 0L,
     controlsVisible: MutableState<Boolean>,
     onStart: () -> Unit,
     onExit: () -> Unit,
+    onResume: (String) -> Unit = {},
+    onRemove: (String) -> Unit = {},
     onTextureReady: (TextureView) -> Unit,
     onOpenVideo: () -> Unit,
     onOpenSubtitles: () -> Unit,
+    onOpenEnglishSubtitles: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -467,6 +661,9 @@ fun VideoScreen(
         if (!videoLoaded) {
             // Setup: centered cards, pick both files at leisure, then Start.
             // Compact + scrollable: the Thor's landscape screens are short.
+            // Settings hides behind a gear at the top right.
+            var settingsOpen by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -492,6 +689,12 @@ fun VideoScreen(
                     icon = { SubsIconLines(Color.White) },
                     onClick = onOpenSubtitles
                 )
+                FileCard(
+                    title = "英語 · English (optional)",
+                    filename = enSubsName,
+                    icon = { SubsIconLines(Color.White) },
+                    onClick = onOpenEnglishSubtitles
+                )
                 // Always visible: gold and live once a video is chosen,
                 // dimmed and inert until then.
                 Box(Modifier.alpha(if (videoName != null) 1f else 0.4f)) {
@@ -507,6 +710,22 @@ fun VideoScreen(
                             )
                         }
                     )
+                }
+                RecentEpisodes(onResume = onResume, onRemove = onRemove)
+            }
+                // Gear goes after the column: later children draw on top,
+                // so it isn't buried under the full-screen scrollable.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable { settingsOpen = true },
+                    contentAlignment = Alignment.Center
+                ) { GearIcon(MaterialTheme.colorScheme.onBackground) }
+                if (settingsOpen) {
+                    SettingsDialog(onDismiss = { settingsOpen = false })
                 }
             }
         } else {
@@ -538,21 +757,52 @@ fun VideoScreen(
                         }
                     }
                 )
-                // The subtitle, mirrored so your eyes stay on the video.
+                // The subtitle, mirrored so your eyes stay on the video;
+                // the paired English line sits just above it, dimmer.
                 current?.let { cue ->
-                    SubtitleText(
-                        text = cue.text,
+                    val en = enCues.lastOrNull {
+                        it.startMs <= clock.positionMs + enSubOffsetMs
+                    }
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(
                                 bottom = if (controlsVisible.value) 100.dp else 28.dp
-                            )
-                    )
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (SharedState.enVisible.value) {
+                            en?.let {
+                                SubtitleText(
+                                    text = it.text,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    fontSize = (Settings.subtitleSize * 0.6f).sp,
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    outline = 2.dp
+                                )
+                            }
+                        }
+                        SubtitleText(text = cue.text, fontSize = Settings.subtitleSize.sp)
+                    }
                 }
                 // Exit back to the setup screen — only while controls show.
-                if (controlsVisible.value) {
+                if (controlsVisible.value && enCues.isNotEmpty()) {
+                    // The old X (exit) is now the EN line toggle: reach it
+                    // without leaving the video. B still exits to setup.
                     Box(modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                        IconCircleButton(onClick = onExit) { XIcon(Color.White) }
+                        IconCircleButton(
+                            onClick = {
+                                SharedState.enVisible.value = !SharedState.enVisible.value
+                            }
+                        ) {
+                            Text(
+                                "EN",
+                                fontSize = 13.sp,
+                                color = Color.White.copy(
+                                    alpha = if (SharedState.enVisible.value) 1f else 0.45f
+                                )
+                            )
+                        }
                     }
                 }
                 if (controlsVisible.value) {
@@ -608,22 +858,28 @@ fun VideoScreen(
 // Subtitle text with a thick, smooth black outline: black copies of
 // the text placed in 16 directions, white text on top.
 @Composable
-fun SubtitleText(text: String, modifier: Modifier = Modifier) {
-    val outline = (0 until 16).map { i ->
+fun SubtitleText(
+    text: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 26.sp,
+    color: Color = Color.White,
+    outline: Dp = 3.dp
+) {
+    val outlineOffsets = (0 until 16).map { i ->
         val angle = i * (Math.PI * 2.0 / 16)
-        3.dp * kotlin.math.cos(angle).toFloat() to
-            3.dp * kotlin.math.sin(angle).toFloat()
+        outline * kotlin.math.cos(angle).toFloat() to
+            outline * kotlin.math.sin(angle).toFloat()
     }
     Box(modifier) {
-        outline.forEach { (dx, dy) ->
+        outlineOffsets.forEach { (dx, dy) ->
             Text(
                 text = text,
-                fontSize = 26.sp,
+                fontSize = fontSize,
                 color = Color.Black,
                 modifier = Modifier.offset(x = dx, y = dy)
             )
         }
-        Text(text = text, fontSize = 26.sp, color = Color.White)
+        Text(text = text, fontSize = fontSize, color = color)
     }
 }
 
@@ -646,6 +902,217 @@ fun XIcon(color: Color) {
         val width = 3.dp.toPx()
         drawLine(color, Offset(0f, 0f), Offset(size.width, size.height), width, StrokeCap.Round)
         drawLine(color, Offset(size.width, 0f), Offset(0f, size.height), width, StrokeCap.Round)
+    }
+}
+
+// Settings open from the gear at the top right, as a modal.
+// The dialog must live on the top screen — the bottom presentation
+// window can't take keyboard focus, and the deck name needs a keyboard.
+@Composable
+fun SettingsDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = {},
+        title = {
+            Text(
+                "設定 · Settings",
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = Settings.deckName,
+                    onValueChange = {
+                        Settings.deckName = it
+                        Settings.persist()
+                    },
+                    label = { Text("Anki deck") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Subtitle size · ${Settings.subtitleSize.toInt()}sp",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = Settings.subtitleSize,
+                    onValueChange = { Settings.subtitleSize = it },
+                    onValueChangeFinished = { Settings.persist() },
+                    valueRange = 18f..40f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.secondary,
+                        activeTrackColor = MaterialTheme.colorScheme.secondary
+                    )
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Autoplay on Start",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = Settings.autoplay,
+                        onCheckedChange = {
+                            Settings.autoplay = it
+                            Settings.persist()
+                        }
+                    )
+                }
+            }
+        }
+    )
+}
+
+// Hand-drawn gear, same no-icon-font policy as the other marks:
+// a thick ring with blocky teeth and a hole, so it can't read as a sun.
+@Composable
+fun GearIcon(color: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        val min = size.minDimension
+        val toothOuter = min / 2
+        val toothInner = min * 0.36f
+        val hole = min * 0.14f
+        val toothWidth = min * 0.17f
+        // Blocky teeth stick straight out of the rim, not thin rays.
+        for (i in 0 until 8) {
+            rotate(degrees = i * 45f, pivot = Offset(cx, cy)) {
+                drawRect(
+                    color,
+                    topLeft = Offset(cx - toothWidth / 2, cy - toothOuter),
+                    size = Size(toothWidth, toothOuter - toothInner)
+                )
+            }
+        }
+        // Thick ring joining the teeth, hollow center.
+        drawCircle(
+            color,
+            radius = (toothInner + hole) / 2,
+            center = Offset(cx, cy),
+            style = Stroke(width = toothInner - hole)
+        )
+    }
+}
+
+// Previously-watched videos, newest first: tap to reattach everything.
+@Composable
+fun RecentEpisodes(onResume: (String) -> Unit, onRemove: (String) -> Unit) {
+    val recents = remember(SharedState.libraryVersion.value) { Library.recent() }
+    if (recents.isEmpty()) return
+    Column(
+        modifier = Modifier.fillMaxWidth(0.85f),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            "最近 · Continue watching",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        recents.take(6).forEach { entry ->
+            RecentRow(entry, onResume, onRemove)
+        }
+    }
+}
+
+@Composable
+fun RecentRow(
+    entry: Library.Entry,
+    onResume: (String) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    // ··· opens a popover menu; forgetting still confirms in a modal.
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmOpen by remember { mutableStateOf(false) }
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onResume(entry.videoUri) }
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.videoName ?: "(unknown)",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    (entry.subsName?.let { "$it · " } ?: "") +
+                        formatTime(entry.positionMs),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (confirmOpen) {
+                AlertDialog(
+                    onDismissRequest = { confirmOpen = false },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            onRemove(entry.videoUri)
+                            confirmOpen = false
+                        }) {
+                            Text("Forget", color = MaterialTheme.colorScheme.secondary)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmOpen = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                    title = { Text("Forget this episode?") },
+                    text = {
+                        Text(
+                            entry.videoName ?: "(unknown)",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clickable { menuOpen = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "···",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Forget") },
+                        onClick = {
+                            menuOpen = false
+                            confirmOpen = true
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 

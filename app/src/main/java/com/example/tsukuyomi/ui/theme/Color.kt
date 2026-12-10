@@ -3,7 +3,8 @@ package com.example.tsukuyomi.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Moonlit night palette — Tsukuyomi.
-val NightSky = Color(0xFF0D1119)        // background: deep night
+val OLEDBlack = Color(0xFF000000)     // background: true black, OLED off
+val NightSky = Color(0xFF0D1119)        // text on moonlight
 val NightSurface = Color(0xFF141A26)    // raised surface
 val MoonSilver = Color(0xFFBFCFE6)      // primary: moonlight
 val MoonGold = Color(0xFFD9C89A)        // accent: soft moon gold

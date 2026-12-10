@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -77,10 +80,12 @@ class DictionaryPresentation(
                         DictionaryScreen(
                             clock = clock,
                             cues = activity.cuesState.value,
+                            enCues = activity.enCuesState.value,
+                            enSubOffsetMs = activity.enSubOffsetMs.value,
                             videoLoaded = activity.videoLoaded.value,
                             subsPicked = activity.subsPicked.value,
                             subOffsetMs = activity.subOffsetMs.value,
-                            onNudgeSubs = { activity.subOffsetMs.value += it },
+                            onNudgeSubs = activity::nudgeSubs,
                             onAlignSubs = activity::alignSubsToNow,
                             onExportToAnki = activity::exportToAnki
                         )
@@ -97,9 +102,11 @@ class DictionaryPresentation(
 fun DictionaryScreen(
     clock: Clock,
     cues: List<SubtitleCue>,
+    enCues: List<SubtitleCue> = emptyList(),
     videoLoaded: Boolean,
     subsPicked: Boolean,
     subOffsetMs: Long = 0,
+    enSubOffsetMs: Long = 0,
     onNudgeSubs: (Long) -> Unit = {},
     onAlignSubs: () -> Unit = {},
     onExportToAnki: (TokenWord) -> Unit = {}
@@ -107,6 +114,8 @@ fun DictionaryScreen(
     val pos = clock.positionMs + subOffsetMs
     // Keep the last line on screen between cues — no strobing, no dimming.
     val current = cues.lastOrNull { it.startMs <= pos }
+    // English runs on its own sync, defaulting to zero offset.
+    val currentEn = enCues.lastOrNull { it.startMs <= clock.positionMs + enSubOffsetMs }
 
     // A new subtitle line clears whatever was selected in the old one.
     LaunchedEffect(current) {
@@ -149,34 +158,88 @@ fun DictionaryScreen(
                 }
             } else {
 
-            // Subtitle sync row: collapsible so the words get the room.
+            // Subtitle controls live behind the [=] mark and unfold onto
+            // this same line; the EN chip (or gloss) stays right-aligned.
             val syncShown = SharedState.syncControlsVisible.value
             Row(
+                modifier = Modifier.height(48.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (syncShown) {
-                    ChipButton("Subs start here", onAlignSubs, highlight = true)
-                    ChipButton("-0.5s", onClick = { onNudgeSubs(+500) })
-                    ChipButton("+0.5s", onClick = { onNudgeSubs(-500) })
+                IconCircleButton(
+                    onClick = { SharedState.syncControlsVisible.value = !syncShown }
+                ) {
+                    if (syncShown) ChevronLeftIcon(MaterialTheme.colorScheme.onSurfaceVariant)
+                    else SubsIconLines(MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                // The offset sits right-aligned, plain text, never on a chip.
-                Spacer(Modifier.weight(1f))
-                if (subOffsetMs != 0L) {
+                if (syncShown) {
                     Text(
-                        subOffsetLabel(subOffsetMs),
+                        "JP",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = SharedState.syncTargetEn.value,
+                        onCheckedChange = { SharedState.syncTargetEn.value = it }
+                    )
+                    Text(
+                        "EN",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // Flag = the start point; the nudges step around it.
+                    ChipButton("−", onClick = { onNudgeSubs(+500) })
+                    ChipButton(
+                        label = if (SharedState.syncTargetEn.value) "EN" else "JP",
+                        onClick = onAlignSubs,
+                        highlight = true,
+                        icon = { FlagIcon(MaterialTheme.colorScheme.secondary) }
+                    )
+                    ChipButton("+", onClick = { onNudgeSubs(-500) })
+                    // The offset being nudged, right beside the buttons.
+                    Text(
+                        subOffsetLabel(
+                            if (SharedState.syncTargetEn.value) enSubOffsetMs else subOffsetMs
+                        ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                ChipButton(
-                    label = if (syncShown) "hide ◂" else "sync ▸",
-                    onClick = { SharedState.syncControlsVisible.value = !syncShown }
-                )
+                Spacer(Modifier.weight(1f))
+                // Toggle the paired English line; gloss covers lines
+                // that have no English to check against.
+                if (enCues.isNotEmpty()) {
+                    ChipButton(
+                        label = "EN",
+                        onClick = { SharedState.enVisible.value = !SharedState.enVisible.value },
+                        highlight = SharedState.enVisible.value
+                    )
+                } else if (videoLoaded && current != null) {
+                    ChipButton(
+                        label = "gloss",
+                        onClick = { SharedState.glossVisible.value = !SharedState.glossVisible.value },
+                        highlight = SharedState.glossVisible.value
+                    )
+                }
             }
 
             // (Video transport lives on the top screen now — this screen
             // is just the text workspace.)
+
+            // Paired English line, shown above the words for a quick check.
+            if (enCues.isNotEmpty()) {
+                if (SharedState.enVisible.value) {
+                    currentEn?.let { en ->
+                        Text(
+                            en.text,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (SharedState.glossVisible.value && current != null) {
+                GlossCard(current.text)
+            }
 
             // Current subtitle line, tokenized by Kuromoji (real Japanese,
             // no spaces needed). While dictionaries load we show progress.
@@ -296,12 +359,33 @@ fun DictionaryScreen(
     }
 }
 
+// Chevron pointing left: collapse/back mark for the sync panel.
+@Composable
+fun ChevronLeftIcon(color: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val stroke = 3.dp.toPx()
+        drawLine(
+            color,
+            Offset(size.width * 0.65f, size.height * 0.2f),
+            Offset(size.width * 0.3f, size.height * 0.5f),
+            stroke, StrokeCap.Round
+        )
+        drawLine(
+            color,
+            Offset(size.width * 0.3f, size.height * 0.5f),
+            Offset(size.width * 0.65f, size.height * 0.8f),
+            stroke, StrokeCap.Round
+        )
+    }
+}
+
 // Compact quiet chip for secondary tools (subtitle sync etc.).
 @Composable
 fun ChipButton(
     label: String,
     onClick: () -> Unit,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    icon: (@Composable () -> Unit)? = null
 ) {
     Box(
         modifier = Modifier
@@ -313,12 +397,40 @@ fun ChipButton(
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(
-            label,
-            fontSize = 14.sp,
-            color = if (highlight) MaterialTheme.colorScheme.secondary
-            else MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            icon?.invoke()
+            Text(
+                label,
+                fontSize = 14.sp,
+                color = if (highlight) MaterialTheme.colorScheme.secondary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+// Small pennant flag: "mark this spot" for the starts-here button.
+@Composable
+fun FlagIcon(color: Color) {
+    Canvas(Modifier.size(width = 12.dp, height = 14.dp)) {
+        val stroke = 2.dp.toPx()
+        val poleX = size.width * 0.25f
+        drawLine(
+            color,
+            Offset(poleX, size.height * 0.06f),
+            Offset(poleX, size.height * 0.98f),
+            stroke, StrokeCap.Round
         )
+        val pennant = Path().apply {
+            moveTo(poleX, size.height * 0.06f)
+            lineTo(size.width, size.height * 0.32f)
+            lineTo(poleX, size.height * 0.6f)
+            close()
+        }
+        drawPath(pennant, color)
     }
 }
 
@@ -333,6 +445,49 @@ fun lookupWord(word: TokenWord): List<JmdictDictionary.Entry> {
                 ?.let { JmdictDictionary.lookup(kataToHira(it)) } ?: emptyList()
         }
 }
+
+// Best-effort meaning when no English subs are on hand: each word with
+// its first JMdict sense, straight from the data we already have loaded.
+@Composable
+fun GlossCard(text: String) {
+    val glosses = remember(text) { buildGloss(text) }
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "gloss",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (glosses.isEmpty()) {
+                Text("No words to gloss.", fontSize = 14.sp)
+            } else {
+                glosses.forEach { (surface, sense) ->
+                    Text(
+                        "$surface — $sense",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+    }
+}
+
+fun buildGloss(text: String): List<Pair<String, String>> =
+    JapaneseTokenizer.tokenizeWords(text)
+        .filter { isClickableWord(it.surface) }
+        .distinctBy { it.surface }
+        .mapNotNull { token ->
+            lookupWord(token).firstOrNull()?.let { entry ->
+                val sense = entry.senses.firstOrNull().orEmpty()
+                if (sense.isBlank()) null else token.surface to sense
+            }
+        }
 
 // Soft rounded pill button; gold when it's the main action.
 @Composable

@@ -2,4 +2,6 @@
 <paths>
     <!-- Anki screenshot frames are written to cache before export. -->
     <cache-path name="frames" path="frames/" />
+    <!-- Sliced sentence audio, same deal. -->
+    <cache-path name="audio" path="audio/" />
 </paths>

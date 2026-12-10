@@ -18,6 +18,7 @@ interface Clock {
     fun toggle()
     fun pause()
     fun seekBy(deltaMs: Long)
+    fun seekTo(positionMs: Long)
 }
 
 // Clock backed by the real Media3 player. Position polls at 200ms,
@@ -53,5 +54,8 @@ class PlayerClock(
     override fun pause() { player.playWhenReady = false }
     override fun seekBy(deltaMs: Long) {
         player.seekTo((player.currentPosition + deltaMs).coerceAtLeast(0))
+    }
+    override fun seekTo(positionMs: Long) {
+        player.seekTo(positionMs.coerceAtLeast(0))
     }
 }

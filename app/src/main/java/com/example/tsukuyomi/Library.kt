@@ -15,8 +15,12 @@ object Library {
         val videoName: String?,
         var subsUri: String?,
         var subsName: String?,
+        var enSubsUri: String?,
+        var enSubsName: String?,
         var subOffsetMs: Long,
-        var positionMs: Long
+        var enSubOffsetMs: Long = 0L,
+        var positionMs: Long,
+        var lastWatched: Long = 0L
     )
 
     private val entries = mutableMapOf<String, Entry>()
@@ -32,7 +36,18 @@ object Library {
     fun upsert(entry: Entry) {
         entries[entry.videoUri] = entry
         save()
+        SharedState.libraryVersion.value++
     }
+
+    fun remove(videoUri: String) {
+        entries.remove(videoUri)
+        save()
+        SharedState.libraryVersion.value++
+    }
+
+    // Most recently watched first, for the setup screen's resume list.
+    fun recent(): List<Entry> =
+        entries.values.filter { it.lastWatched > 0 }.sortedByDescending { it.lastWatched }
 
     private fun load() {
         val f = file ?: return
@@ -46,8 +61,12 @@ object Library {
                     videoName = obj.optString("videoName"),
                     subsUri = obj.optString("subsUri").ifEmpty { null },
                     subsName = obj.optString("subsName").ifEmpty { null },
+                    enSubsUri = obj.optString("enSubsUri").ifEmpty { null },
+                    enSubsName = obj.optString("enSubsName").ifEmpty { null },
                     subOffsetMs = obj.optLong("subOffsetMs"),
-                    positionMs = obj.optLong("positionMs")
+                    enSubOffsetMs = obj.optLong("enSubOffsetMs"),
+                    positionMs = obj.optLong("positionMs"),
+                    lastWatched = obj.optLong("lastWatched")
                 )
                 entries[entry.videoUri] = entry
             }
@@ -64,8 +83,12 @@ object Library {
                     .put("videoName", e.videoName ?: "")
                     .put("subsUri", e.subsUri ?: "")
                     .put("subsName", e.subsName ?: "")
+                    .put("enSubsUri", e.enSubsUri ?: "")
+                    .put("enSubsName", e.enSubsName ?: "")
                     .put("subOffsetMs", e.subOffsetMs)
+                    .put("enSubOffsetMs", e.enSubOffsetMs)
                     .put("positionMs", e.positionMs)
+                    .put("lastWatched", e.lastWatched)
             )
         }
         runCatching { f.writeText(array.toString()) }
