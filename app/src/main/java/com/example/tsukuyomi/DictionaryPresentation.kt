@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -87,21 +88,28 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                 )
             }
 
-            // Current subtitle line, one tappable word at a time.
-            // Pre-spaced SRT for now; Kuromoji tokenization arrives in phase 3.
-            if (current == null) {
+            // Current subtitle line, tokenized by Kuromoji (real Japanese,
+            // no spaces needed). Until the dictionary loads we split on spaces.
+            if (!JapaneseTokenizer.ready) {
+                Text("Loading tokenizer…")
+            } else if (current == null) {
                 Text("— no subtitle at ${formatTime(pos)} —")
             } else {
+                val words = remember(current.text) {
+                    JapaneseTokenizer.tokenize(current.text)
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    current.text.split(' ').filter { it.isNotBlank() }.forEach { word ->
+                    words.forEach { word ->
+                        val wordModifier =
+                            if (isClickableWord(word)) Modifier.clickable {
+                                clock.pause()
+                                SharedState.lastWordTapped.value = word
+                            } else Modifier
                         Text(
                             text = word,
                             fontSize = 30.sp,
                             color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.clickable {
-                                clock.pause()
-                                SharedState.lastWordTapped.value = word
-                            }
+                            modifier = wordModifier
                         )
                     }
                 }

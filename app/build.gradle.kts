@@ -34,10 +34,17 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        resources {
+            // Kuromoji's ipadic and core jars both ship these; drop duplicates.
+            excludes += "/META-INF/{CONTRIBUTORS.md,LICENSE.md,LICENSE.txt,NOTICE.md}"
+        }
+    }
 }
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
+    implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)

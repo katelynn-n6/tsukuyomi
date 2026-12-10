@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.example.tsukuyomi.ui.theme.TsukuyomiTheme
+import kotlinx.coroutines.launch
 
 /**
  * Top screen (the Thor's default display). Video playback placeholder
@@ -41,6 +42,9 @@ class MainActivity : ComponentActivity() {
             assets.open("sample.srt").bufferedReader().use { it.readText() }
         )
         clock = PlaybackClock(lifecycleScope)
+
+        // Load the Kuromoji dictionary in the background (takes a few seconds).
+        lifecycleScope.launch { JapaneseTokenizer.load() }
 
         setContent {
             TsukuyomiTheme {
