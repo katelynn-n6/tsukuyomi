@@ -8,7 +8,6 @@ import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,23 +20,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import com.example.tsukuyomi.ui.theme.TsukuyomiTheme
 
 /**
- * Top screen (the Thor's default display). Shows the video area placeholder
- * and projects the dictionary UI onto the bottom screen via Presentation.
+ * Top screen (the Thor's default display). Video playback placeholder
+ * for now (phase 4); projects the subtitle UI onto the bottom screen.
  */
 class MainActivity : ComponentActivity() {
 
     private var presentation: Presentation? = null
+    private lateinit var clock: PlaybackClock
+    private var cues: List<SubtitleCue> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        cues = SrtParser.parse(
+            assets.open("sample.srt").bufferedReader().use { it.readText() }
+        )
+        clock = PlaybackClock(lifecycleScope)
+
         setContent {
             TsukuyomiTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    VideoScreen(Modifier.padding(innerPadding))
+                    VideoScreen(clock, cues, Modifier.padding(innerPadding))
                 }
             }
         }
@@ -55,39 +63,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showBottomScreen() {
-        // Find any presentation-capable display (the Thor's bottom screen,
-        // reported as "Screen-2" with FLAG_PRESENTATION).
         val manager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val secondary = manager.displays.firstOrNull { display ->
             display.flags and Display.FLAG_PRESENTATION != 0
         } ?: return
 
-        presentation = DictionaryPresentation(this, secondary).also { it.show() }
+        presentation = DictionaryPresentation(this, secondary, clock, cues)
+            .also { it.show() }
     }
 }
 
 @Composable
-fun VideoScreen(modifier: Modifier = Modifier) {
+fun VideoScreen(clock: PlaybackClock, cues: List<SubtitleCue>, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = modifier.fillMaxSize()
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-                .clickable { SharedState.topScreenTaps.value++ },
+            modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Video", fontSize = 40.sp, color = MaterialTheme.colorScheme.onBackground)
+            Text("Video", fontSize = 40.sp)
             Text(
-                "Top screen taps: ${SharedState.topScreenTaps.value}",
-                fontSize = 14.sp
+                "${if (clock.playing) "Playing" else "Paused"} at ${formatTime(clock.positionMs)}"
             )
-            Text(
-                "Bottom screen last word: ${SharedState.lastWordTapped.value ?: "—"}",
-                fontSize = 14.sp
-            )
+            Text("Subtitle file: ${cues.size} cues loaded")
+            Text("Last word tapped (bottom): ${SharedState.lastWordTapped.value ?: "—"}")
         }
     }
 }
