@@ -2,24 +2,22 @@
 
 A dual-screen Japanese sentence-mining video player for the AYN Thor handheld.
 
-Anime plays on the top screen with subtitles over the video. The same line shows up on the bottom screen, split into tappable words with dictionary lookups. Tap a word, playback pauses, the definition appears. That's the whole mining loop on one device.
+Anime plays on the top screen with subtitles over the video. The same line shows up on the bottom screen, split into tappable words with dictionary lookups. Tap a word and playback pauses while the definition shows. The whole mining loop runs on one device.
 
 Named after the Shinto moon deity and inspired by Sailor Moon.
 
 ## How it works
 
-1. **Setup.** Pick a video (映像), an SRT file (字幕), and optionally an English SRT (英語). Episodes you've watched before show up in a Continue-watching list: tap one and you're back in it at your saved position, subtitles and sync included. Settings (Anki deck, subtitle size, autoplay) are behind the gear in the corner.
-2. **Watch.** Full-screen video on pure black, subtitles outlined for readability. If you paired an English SRT, its line sits above the Japanese one. Press X on the gamepad to show or hide it.
-3. **Mine.** The bottom screen shows the current line as tappable words. Tap any word to pause and get the reading and definitions. No English subs on hand? The gloss chip builds a rough word-by-word translation from the dictionary instead.
-4. **Export.** Tap ＋Anki and the word lands in AnkiDroid with its reading, meanings, the sentence, a screenshot of the scene, and audio clipped straight from the video.
+1. **Setup.** Pick a video (映像), an SRT file (字幕), and optionally an English SRT (英語). Watched episodes appear in a Continue-watching list. Tap one to jump back in at your saved position, with subtitles and sync already attached. Settings (Anki deck, subtitle size, autoplay) are behind the gear in the corner.
+2. **Watch.** Full-screen video on pure black, subtitles outlined for readability. A paired English SRT shows its line above the Japanese one. Press X on the gamepad to show or hide it.
+3. **Mine.** The bottom screen shows the current line as tappable words. Tap any word to pause and get its reading and definitions. Without English subs, the gloss chip builds a word-by-word translation from the dictionary instead.
+4. **Export.** Tap ＋Anki and the word lands in AnkiDroid with its reading, meanings, the sentence, a screenshot of the scene, and audio clipped from the video.
 
-Words you've already exported keep a faint gold tint in the subtitle line, so you can see at a glance what you've mined.
+Exported words keep a faint gold tint in the subtitle line so you can see what you have already mined.
 
 ## Controls
 
-The gamepad is a first-class citizen here.
-
-- **D-pad ← →**: jump to the previous/next sentence and pause there. A fast line slipped by? Catch it, mine it, press A to resume. Hold the stick to speed-scrub at roughly 25x.
+- **D-pad ← →**: jump to the previous or next sentence and pause there. Press again to walk back line by line; A resumes. Hold the stick to scrub at roughly 25x.
 - **L1/R1, L2/R2**: seek ±10s
 - **D-pad ↑ ↓**: volume
 - **A**: play/pause
@@ -28,7 +26,7 @@ The gamepad is a first-class citizen here.
 - **Y**: "starts here" resync (see below)
 - Tap the screen: seek bar and transport controls
 
-Subtitle sync lives on the bottom screen behind the `[=]` mark, the same icon the setup screen uses for subs cards. Open it and you get a JP/EN switch to pick which track you're fixing, a gold flag button meaning "this track's first line starts right now", flanked by half-second nudges, with the live offset beside them. Each track keeps its own offset, remembered per video. English never inherits the Japanese file's timing, so you can fix one without breaking the other. The gamepad's Y does the same flag action for whichever track the switch is aimed at.
+Subtitle sync lives on the bottom screen behind the `[=]` mark, the same icon the setup screen uses for subs cards. Open it and you get a JP/EN switch to pick which track you are fixing, a gold flag button that marks the track's first line as starting at the current moment, and half-second nudges on either side, with the live offset beside them. Each track keeps its own offset, remembered per video. English never inherits the Japanese file's timing, so fixing one does not break the other. The gamepad's Y does the same flag action for whichever track the switch is aimed at.
 
 ## Under the hood
 
@@ -49,7 +47,7 @@ Needs the Android SDK and JDK 17+, or just Android Studio.
 ./gradlew :app:installDebug
 ```
 
-Install over USB with debugging enabled, or use Android Studio's Run. The dictionary and tokenizer data ship inside the APK (~55 MB), so everything works fully offline.
+Install over USB with debugging enabled, or use Android Studio's Run. The dictionary and tokenizer data ship inside the APK (~55 MB), so everything works offline.
 
 ## Roadmap
 
