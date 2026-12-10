@@ -1,0 +1,93 @@
+package com.example.tsukuyomi
+
+import android.app.Presentation
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.view.Display
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tsukuyomi.ui.theme.TsukuyomiTheme
+
+/**
+ * Top screen (the Thor's default display). Shows the video area placeholder
+ * and projects the dictionary UI onto the bottom screen via Presentation.
+ */
+class MainActivity : ComponentActivity() {
+
+    private var presentation: Presentation? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            TsukuyomiTheme {
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    VideoScreen(Modifier.padding(innerPadding))
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showBottomScreen()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        presentation?.dismiss()
+        presentation = null
+    }
+
+    private fun showBottomScreen() {
+        // Find any presentation-capable display (the Thor's bottom screen,
+        // reported as "Screen-2" with FLAG_PRESENTATION).
+        val manager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val secondary = manager.displays.firstOrNull { display ->
+            display.flags and Display.FLAG_PRESENTATION != 0
+        } ?: return
+
+        presentation = DictionaryPresentation(this, secondary).also { it.show() }
+    }
+}
+
+@Composable
+fun VideoScreen(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxSize()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .clickable { SharedState.topScreenTaps.value++ },
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Video", fontSize = 40.sp, color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                "Top screen taps: ${SharedState.topScreenTaps.value}",
+                fontSize = 14.sp
+            )
+            Text(
+                "Bottom screen last word: ${SharedState.lastWordTapped.value ?: "—"}",
+                fontSize = 14.sp
+            )
+        }
+    }
+}
