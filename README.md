@@ -1,10 +1,10 @@
-# 月読 — Tsukuyomi
+# 月読 TSUKUYOMI
 
 A dual-screen Japanese sentence-mining video player, built for the **AYN Thor** handheld.
 
 Tsukuyomi turns the Thor into a dedicated immersion station: anime plays on the top screen with subtitles rendered over the video, while the bottom screen shows the same line broken into tappable words with full dictionary lookups. Tap a word, playback pauses, and the definition appears — the complete sentence-mining loop, no second device, no window juggling.
 
-Named for the Shinto moon deity. The palette follows suit.
+Named after the Shinto moon deity and inspired by Sailor Moon.
 
 ## The loop
 
