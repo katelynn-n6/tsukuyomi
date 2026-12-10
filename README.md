@@ -9,7 +9,7 @@ Named after the Shinto moon deity and inspired by Sailor Moon.
 ## The loop
 
 1. **Setup** — pick a video (映像), its SRT file (字幕), and optionally an English SRT (英語) from the device's storage. Previously-watched videos appear in a Continue-watching list — tap one and it drops straight back into the episode at your saved position (a `···` popover with a confirmation modal forgets entries). Settings (target deck, subtitle size, autoplay) live behind the gear at the top right.
-2. **Watch** — video plays full-screen on pure OLED black, subtitles over it with a thick outline; the paired English line, when present, sits just above and can be toggled from the bottom screen's EN chip or the EN button in the video overlay.
+2. **Watch** — video plays full-screen on pure OLED black, subtitles over it with a thick outline; the paired English line, when present, sits just above. **Gamepad X** toggles it without leaving the video.
 3. **Mine** — the current subtitle line appears on the bottom screen, split into words. Tap any word: playback pauses and a dictionary card shows the reading, part of speech, and definitions. With no English subs paired, a **gloss** chip assembles a word-by-word translation from JMdict instead.
 4. **Export** — tap ＋Anki and the word lands in AnkiDroid with its reading, meanings, the full sentence, a screenshot of the exact scene, **audio of the line sliced straight from the show**, and the source+timestamp — one tap, gold card done.
 
@@ -29,7 +29,7 @@ The Thor is a gaming handheld first, so the gamepad is a first-class citizen:
 - **D-pad ↑ ↓** — volume
 - **A** — play / pause
 - **B** — exit to setup
-- **X** — toggle on-screen controls
+- **X** — toggle the English line (when one is paired); tap the screen for the control bar
 - **Y** — "starts here" resync: the current track's first line is declared to start at this moment — no matter how far off the SRT was. A JP/EN switch on the bottom screen picks which track gets moved.
 
 Subtitle sync lives on the bottom screen behind the `[=]` mark (the same subs icon as the setup cards). Expanded, one line carries it all: a JP/EN switch that aims the tools, a gold flag button (first line of that track starts at the paused moment), `−`/`+` half-second nudges, and the live offset readout right beside them. Each track keeps its own offset, remembered per video. The English line has its own timing and never inherits the Japanese file's offset.

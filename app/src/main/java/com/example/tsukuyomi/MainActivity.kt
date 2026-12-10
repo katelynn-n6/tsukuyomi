@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -453,8 +454,10 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_DOWN -> { volume(-1); return true }
             KeyEvent.KEYCODE_BUTTON_A -> { clock?.toggle(); return true }
             KeyEvent.KEYCODE_BUTTON_B -> { exitToSetup(); return true }
+            // X toggles the English line while you watch — no reaching
+            // for the bottom screen. Controls appear on screen tap.
             KeyEvent.KEYCODE_BUTTON_X -> {
-                controlsVisible.value = !controlsVisible.value
+                SharedState.enVisible.value = !SharedState.enVisible.value
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_Y -> { alignSubsToNow(); return true }
@@ -674,8 +677,9 @@ fun VideoScreen(
                 ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("☾", fontSize = 40.sp, color = MaterialTheme.colorScheme.primary)
+                Text("☾", fontSize = 40.sp, color = MaterialTheme.colorScheme.secondary)
                 Text("月読", fontSize = 28.sp, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(0.85f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -698,6 +702,7 @@ fun VideoScreen(
                 }
                 // English is optional, so it gets a slimmer line of its own.
                 EnglishCard(filename = enSubsName, onClick = onOpenEnglishSubtitles)
+                Spacer(Modifier.height(14.dp))
                 // Always visible: gold and live once a video is chosen,
                 // dimmed and inert until then.
                 Box(Modifier.alpha(if (videoName != null) 1f else 0.4f)) {
@@ -789,23 +794,9 @@ fun VideoScreen(
                     }
                 }
                 // Exit back to the setup screen — only while controls show.
-                if (controlsVisible.value && enCues.isNotEmpty()) {
-                    // The old X (exit) is now the EN line toggle: reach it
-                    // without leaving the video. B still exits to setup.
+                if (controlsVisible.value) {
                     Box(modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                        IconCircleButton(
-                            onClick = {
-                                SharedState.enVisible.value = !SharedState.enVisible.value
-                            }
-                        ) {
-                            Text(
-                                "EN",
-                                fontSize = 13.sp,
-                                color = Color.White.copy(
-                                    alpha = if (SharedState.enVisible.value) 1f else 0.45f
-                                )
-                            )
-                        }
+                        IconCircleButton(onClick = onExit) { XIcon(Color.White) }
                     }
                 }
                 if (controlsVisible.value) {
@@ -1185,11 +1176,11 @@ fun EnglishCard(filename: String?, onClick: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(24.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
-            ) { SubsIconLines(Color.White) }
+            ) { SubsIconLines(Color.White, width = 14.dp, height = 11.dp) }
             Column {
                 Text(
                     "英語 · English (optional)",
@@ -1208,10 +1199,10 @@ fun EnglishCard(filename: String?, onClick: () -> Unit) {
     }
 }
 
-// Subtitle-file icon: three lines of text.
+// Subtitle-file icon: three lines of text, scalable for slimmer cards.
 @Composable
-fun SubsIconLines(color: Color) {
-    Canvas(Modifier.size(width = 20.dp, height = 16.dp)) {
+fun SubsIconLines(color: Color, width: Dp = 20.dp, height: Dp = 16.dp) {
+    Canvas(Modifier.size(width = width, height = height)) {
         val stroke = 3.dp.toPx()
         repeat(3) { i ->
             val y = size.height * (0.2f + 0.3f * i)
