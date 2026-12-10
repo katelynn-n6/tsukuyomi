@@ -39,6 +39,10 @@ Subtitle sync lives on the bottom screen behind the `[=]` mark, the same icon th
 - Card audio is sliced from the video with `MediaExtractor`/`MediaMuxer`, samples copied as-is with no re-encode. AAC only; anything else exports a silent card rather than failing.
 - A small JSON store remembers each video's subtitle pairings, sync offsets, and watch position.
 
+## Installing
+
+Download the APK from the [Releases page](https://github.com/katelynn-n6/tsukuyomi/releases) and open it on the device. Android will ask once for permission to install from an unknown source. No account, no Android Studio, and the app runs fully offline.
+
 ## Building
 
 Needs the Android SDK and JDK 17+, or just Android Studio.
@@ -47,7 +51,9 @@ Needs the Android SDK and JDK 17+, or just Android Studio.
 ./gradlew :app:installDebug
 ```
 
-Install over USB with debugging enabled, or use Android Studio's Run. The dictionary and tokenizer data ship inside the APK (~55 MB), so everything works offline.
+Install over USB with debugging enabled, or use Android Studio's Run. The dictionary and tokenizer data ship inside the APK (~55 MB debug, ~27 MB release), so everything works offline.
+
+Releases are built by GitHub Actions: pushing a version tag (`v1.2`) builds and signs the release APK and attaches it to a GitHub Release automatically. The signing key lives outside the repo.
 
 ## Roadmap
 

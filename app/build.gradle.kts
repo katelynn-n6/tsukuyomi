@@ -1,7 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing: loads from ~/Documents/keys/tsukuyomi.properties when
+// present (local + CI both write there), otherwise the release build is
+// simply unsigned, so source builds never require the private key.
+val releaseKeystore = System.getProperty("user.home")?.let { home ->
+    Properties().apply {
+        val f = file("$home/Documents/keys/tsukuyomi.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+}
+val hasReleaseKeystore = !releaseKeystore?.getProperty("storeFile").isNullOrBlank()
 
 android {
     namespace = "com.example.tsukuyomi"
@@ -19,8 +32,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(releaseKeystore!!.getProperty("storeFile"))
+                storePassword = releaseKeystore.getProperty("storePassword")
+                keyAlias = releaseKeystore.getProperty("keyAlias")
+                keyPassword = releaseKeystore.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

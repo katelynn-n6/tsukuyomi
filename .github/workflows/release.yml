@@ -1,0 +1,35 @@
+name: Release APK
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Write keystore where the build expects it
+        env:
+          TSUKU_KEYSTORE_B64: ${{ secrets.TSUKU_KEYSTORE_B64 }}
+          TSUKU_KEYSTORE_PASSWORD: ${{ secrets.TSUKU_KEYSTORE_PASSWORD }}
+        run: |
+          KEYS="$HOME/Documents/keys"
+          mkdir -p "$KEYS"
+          echo "$TSUKU_KEYSTORE_B64" | base64 -d > "$KEYS/tsukuyomi-release.jks"
+          printf 'storeFile=%s/tsukuyomi-release.jks\nstorePassword=%s\nkeyAlias=tsukuyomi\nkeyPassword=%s\n' \
+            "$KEYS" "$TSUKU_KEYSTORE_PASSWORD" "$TSUKU_KEYSTORE_PASSWORD" \
+            > "$KEYS/tsukuyomi.properties"
+
+      - run: chmod +x gradlew && ./gradlew :app:assembleRelease
+
+      - name: Attach APK to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/release/app-release.apk
