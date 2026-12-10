@@ -466,7 +466,17 @@ class MainActivity : ComponentActivity() {
                 SharedState.enVisible.value = !SharedState.enVisible.value
                 return true
             }
-            KeyEvent.KEYCODE_BUTTON_Y -> { alignSubsToNow(); return true }
+            // Y exports the tapped word — the most common action, so it
+            // gets the most natural button. Resync lives on the [=] panel.
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                val word = SharedState.selectedWord.value
+                if (word != null) {
+                    exportToAnki(word)
+                } else {
+                    Toast.makeText(this, "tap a word first", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
             else -> return super.onKeyDown(keyCode, event)
         }
     }

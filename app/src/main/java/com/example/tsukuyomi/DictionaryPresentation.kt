@@ -303,24 +303,44 @@ fun DictionaryScreen(
             }
 
             // Word detail panel: real JMdict lookups via the token's base form.
+            // Fixed height so the layout never jumps between words; long
+            // entry lists scroll inside. ＋Anki lives in the header.
             SharedState.selectedWord.value?.let { word ->
                 val matches = remember(word) { lookupWord(word) }
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(word.surface, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-                        if (word.baseForm != word.surface && word.baseForm != "*") {
-                            Text(
-                                "dictionary form: ${word.baseForm}",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    word.surface,
+                                    fontSize = 26.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (word.baseForm != word.surface && word.baseForm != "*") {
+                                    Text(
+                                        "dictionary form: ${word.baseForm}",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            // One-tap export: word + sentence + video frame -> AnkiDroid.
+                            ChipButton(
+                                "＋ Anki",
+                                onClick = { onExportToAnki(word) },
+                                highlight = true
                             )
                         }
                         if (matches.isEmpty()) {
@@ -353,11 +373,9 @@ fun DictionaryScreen(
                                 )
                             }
                         }
-                        // One-tap export: word + sentence + video frame -> AnkiDroid.
-                        ChipButton("＋ Anki", onClick = { onExportToAnki(word) }, highlight = true)
                     }
                 }
-            }
+            } // selectedWord.let
             } // video mode
         }
     }
@@ -459,9 +477,14 @@ fun GlossCard(text: String) {
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        ),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Height follows the glosses; width stays constant.
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Text(
                 "gloss",
                 fontSize = 12.sp,

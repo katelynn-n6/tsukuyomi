@@ -41,7 +41,7 @@ Exported words keep a faint gold tint in the subtitle line so you can see what y
 - **A**: play/pause
 - **B**: exit to setup
 - **X**: toggle the English line
-- **Y**: "starts here" resync (see below)
+- **Y**: export the selected word to AnkiDroid
 - Tap the screen: seek bar and transport controls
 
 Subtitle sync lives on the bottom screen behind the `[=]` mark, the same icon the setup screen uses for subs cards. Open it and you get a JP/EN switch to pick which track you are fixing, a gold flag button that marks the track's first line as starting at the current moment, and half-second nudges on either side, with the live offset beside them. Each track keeps its own offset, remembered per video. English never inherits the Japanese file's timing, so fixing one does not break the other. The gamepad's Y does the same flag action for whichever track the switch is aimed at.
