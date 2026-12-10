@@ -48,9 +48,10 @@ android {
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // R8 full mode crashes at launch (IllegalAccessError against a
+            // kotlin stdlib internal). Off until keep rules are sorted.
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
