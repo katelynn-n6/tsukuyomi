@@ -5,5 +5,5 @@ import androidx.compose.runtime.mutableStateOf
 // Shared state between the two screens. Simple global for now;
 // we'll swap in a proper ViewModel when the app grows.
 object SharedState {
-    val lastWordTapped = mutableStateOf<String?>(null)
+    val selectedWord = mutableStateOf<TokenWord?>(null)
 }

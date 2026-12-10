@@ -89,24 +89,26 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
             }
 
             // Current subtitle line, tokenized by Kuromoji (real Japanese,
-            // no spaces needed). Until the dictionary loads we split on spaces.
+            // no spaces needed). While dictionaries load we show progress.
             if (!JapaneseTokenizer.ready) {
                 Text("Loading tokenizer…")
+            } else if (!JmdictDictionary.ready) {
+                Text("Loading dictionary… ${(JmdictDictionary.progress * 100).toInt()}%")
             } else if (current == null) {
                 Text("— no subtitle at ${formatTime(pos)} —")
             } else {
                 val words = remember(current.text) {
-                    JapaneseTokenizer.tokenize(current.text)
+                    JapaneseTokenizer.tokenizeWords(current.text)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     words.forEach { word ->
                         val wordModifier =
-                            if (isClickableWord(word)) Modifier.clickable {
+                            if (isClickableWord(word.surface)) Modifier.clickable {
                                 clock.pause()
-                                SharedState.lastWordTapped.value = word
+                                SharedState.selectedWord.value = word
                             } else Modifier
                         Text(
-                            text = word,
+                            text = word.surface,
                             fontSize = 30.sp,
                             color = MaterialTheme.colorScheme.onBackground,
                             modifier = wordModifier
@@ -115,18 +117,44 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                 }
             }
 
-            // Word detail panel (dictionary lookup arrives in phase 3).
-            SharedState.lastWordTapped.value?.let { word ->
+            // Word detail panel: real JMdict lookups via the token's base form.
+            SharedState.selectedWord.value?.let { word ->
+                val matches = remember(word) { lookupWord(word) }
                 Surface(tonalElevation = 4.dp) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(word, fontSize = 24.sp)
                         Text(
-                            "Reading, meaning, and Anki export arrive in phases 3 and 5.",
-                            fontSize = 14.sp
+                            word.surface +
+                                if (word.baseForm != word.surface && word.baseForm != "*")
+                                    " (base: ${word.baseForm})" else "",
+                            fontSize = 24.sp
                         )
+                        if (matches.isEmpty()) {
+                            Text("No dictionary entry found.", fontSize = 14.sp)
+                        }
+                        matches.take(2).forEach { entry ->
+                            val headword = entry.kanji.firstOrNull() ?: entry.kana.first()
+                            Text(
+                                "$headword ${entry.kana.joinToString("・")}",
+                                fontSize = 18.sp
+                            )
+                            entry.senses.take(4).forEach { sense ->
+                                Text("• $sense", fontSize = 14.sp)
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+// Look up a tapped token: base form first, then the surface, then the reading.
+private fun lookupWord(word: TokenWord): List<JmdictDictionary.Entry> {
+    val base = word.baseForm.takeIf { it.isNotBlank() && it != "*" } ?: word.surface
+    return JmdictDictionary.lookup(base)
+        .ifEmpty { JmdictDictionary.lookup(word.surface) }
+        .ifEmpty {
+            word.reading.takeIf { it.isNotBlank() }
+                ?.let { JmdictDictionary.lookup(kataToHira(it)) } ?: emptyList()
+        }
 }

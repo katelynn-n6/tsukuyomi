@@ -9,9 +9,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.lang.Character.UnicodeScript
 
+// One tokenized word: what's on screen, plus its dictionary forms.
+data class TokenWord(
+    val surface: String,   // as it appears in the subtitle
+    val baseForm: String,  // dictionary form, e.g. 行き -> 行く
+    val reading: String    // katakana reading, e.g. ガッコウ
+)
+
 // Kuromoji wrapper. Loading the embedded dictionary takes a few seconds,
-// so it happens in the background at app start; until then we fall back
-// to splitting on spaces.
+// so it happens in the background at app start.
 object JapaneseTokenizer {
 
     var ready by mutableStateOf(false)
@@ -30,9 +36,15 @@ object JapaneseTokenizer {
         }
     }
 
-    fun tokenize(text: String): List<String> {
-        val t = tokenizer ?: return text.split(' ').filter { it.isNotBlank() }
-        return t.tokenize(text).map { it.surface }
+    fun tokenizeWords(text: String): List<TokenWord> {
+        val t = tokenizer ?: return emptyList()
+        return t.tokenize(text).map { tok ->
+            TokenWord(
+                surface = tok.surface,
+                baseForm = tok.baseForm ?: tok.surface,
+                reading = tok.reading ?: ""
+            )
+        }
     }
 }
 
@@ -47,3 +59,11 @@ fun isClickableWord(surface: String): Boolean =
             else -> false
         }
     }
+
+// Convert katakana to hiragana so readings match JMdict's kana keys.
+fun kataToHira(text: String): String = buildString {
+    for (ch in text) {
+        val code = ch.code
+        append(if (code in 0x30A1..0x30F6) (code - 0x60).toChar() else ch)
+    }
+}

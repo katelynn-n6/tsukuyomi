@@ -43,8 +43,11 @@ class MainActivity : ComponentActivity() {
         )
         clock = PlaybackClock(lifecycleScope)
 
-        // Load the Kuromoji dictionary in the background (takes a few seconds).
-        lifecycleScope.launch { JapaneseTokenizer.load() }
+        // Load Kuromoji, then JMdict, in the background (takes ~10-20s total).
+        lifecycleScope.launch {
+            JapaneseTokenizer.load()
+            JmdictDictionary.load(this@MainActivity)
+        }
 
         setContent {
             TsukuyomiTheme {
@@ -92,7 +95,7 @@ fun VideoScreen(clock: PlaybackClock, cues: List<SubtitleCue>, modifier: Modifie
                 "${if (clock.playing) "Playing" else "Paused"} at ${formatTime(clock.positionMs)}"
             )
             Text("Subtitle file: ${cues.size} cues loaded")
-            Text("Last word tapped (bottom): ${SharedState.lastWordTapped.value ?: "—"}")
+            Text("Last word tapped (bottom): ${SharedState.selectedWord.value?.surface ?: "—"}")
         }
     }
 }
