@@ -9,13 +9,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-// Fake playback clock for phase 2: ticks positionMs forward while playing.
-// Phase 4 replaces this with Media3's real player position.
-class PlaybackClock(private val scope: CoroutineScope) {
+// Fake playback clock used before any video is loaded.
+class PlaybackClock(private val scope: CoroutineScope) : Clock {
 
-    var positionMs by mutableLongStateOf(0L)
+    override var positionMs by mutableLongStateOf(0L)
         private set
-    var playing by mutableStateOf(false)
+    override var playing by mutableStateOf(false)
         private set
 
     init {
@@ -27,9 +26,9 @@ class PlaybackClock(private val scope: CoroutineScope) {
         }
     }
 
-    fun toggle() { playing = !playing }
-    fun pause() { playing = false }
-    fun seekBy(deltaMs: Long) { positionMs = (positionMs + deltaMs).coerceAtLeast(0) }
+    override fun toggle() { playing = !playing }
+    override fun pause() { playing = false }
+    override fun seekBy(deltaMs: Long) { positionMs = (positionMs + deltaMs).coerceAtLeast(0) }
 
     companion object { private const val TICK_MS = 100L }
 }

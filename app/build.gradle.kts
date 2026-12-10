@@ -45,6 +45,8 @@ android {
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-ui:1.8.0")
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)

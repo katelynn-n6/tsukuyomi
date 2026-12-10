@@ -3,7 +3,6 @@ package com.example.tsukuyomi
 import android.app.Presentation
 import android.os.Bundle
 import android.view.Display
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,10 +48,8 @@ import com.example.tsukuyomi.ui.theme.TsukuyomiTheme
  * Tapping a word pauses playback — the core sentence-mining gesture.
  */
 class DictionaryPresentation(
-    private val activity: ComponentActivity,
-    display: Display,
-    private val clock: PlaybackClock,
-    private val cues: List<SubtitleCue>
+    private val activity: MainActivity,
+    display: Display
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +64,18 @@ class DictionaryPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setContent {
                 TsukuyomiTheme {
-                    DictionaryScreen(clock, cues)
+                    val clock = activity.clockState.value
+                    if (clock != null) {
+                        DictionaryScreen(
+                            clock = clock,
+                            cues = activity.cuesState.value,
+                            videoLoaded = activity.videoLoaded.value,
+                            subsPicked = activity.subsPicked.value,
+                            subOffsetMs = activity.subOffsetMs.value,
+                            onNudgeSubs = { activity.subOffsetMs.value += it },
+                            onAlignSubs = activity::alignSubsToNow
+                        )
+                    }
                 }
             }
         }
@@ -77,13 +85,18 @@ class DictionaryPresentation(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
-    val pos = clock.positionMs
-    // Keep the last line on screen between cues (no strobing), but dim
-    // it once its time has passed so it reads as "previous".
+fun DictionaryScreen(
+    clock: Clock,
+    cues: List<SubtitleCue>,
+    videoLoaded: Boolean,
+    subsPicked: Boolean,
+    subOffsetMs: Long = 0,
+    onNudgeSubs: (Long) -> Unit = {},
+    onAlignSubs: () -> Unit = {}
+) {
+    val pos = clock.positionMs + subOffsetMs
+    // Keep the last line on screen between cues — no strobing, no dimming.
     val current = cues.lastOrNull { it.startMs <= pos }
-    val stale = current != null && pos >= current.endMs
-    val wordAlpha = if (stale) 0.45f else 1f
 
     // A new subtitle line clears whatever was selected in the old one.
     LaunchedEffect(current) {
@@ -101,26 +114,51 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Transport bar: seek buttons hugging the centered play control.
+            if (!videoLoaded) {
+                // Setup mode: this screen is a preview pane.
+                if (!subsPicked) {
+                    Text(
+                        "☾  Pick your episode on the top screen",
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "字幕 · preview",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    cues.take(4).forEach { cue ->
+                        Text(
+                            "${formatTime(cue.startMs)}   ${cue.text}",
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2
+                        )
+                    }
+                }
+            } else {
+
+            // Subtitle sync: "Subs start here" snaps the first cue to the
+            // current moment (for big offsets); the ½s nudges handle the rest.
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PillButton("« 10s", { clock.seekBy(-10_000) })
-                PillButton(
-                    label = if (clock.playing) "Pause" else "Play",
-                    onClick = { clock.toggle() },
-                    highlight = !clock.playing,
-                    icon = {
-                        val iconColor = if (!clock.playing)
-                            MaterialTheme.colorScheme.onSecondary
-                        else MaterialTheme.colorScheme.onSurface
-                        if (clock.playing) PauseIcon(iconColor) else PlayIcon(iconColor)
-                    }
-                )
-                PillButton("10s »", { clock.seekBy(10_000) })
+                ChipButton("Subs start here", onAlignSubs, highlight = true)
+                ChipButton("-0.5s", onClick = { onNudgeSubs(+500) })
+                ChipButton("+0.5s", onClick = { onNudgeSubs(-500) })
             }
+            if (subOffsetMs != 0L) {
+                Text(
+                    subOffsetLabel(subOffsetMs),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // (Video transport lives on the top screen now — this screen
+            // is just the text workspace.)
 
             // Current subtitle line, tokenized by Kuromoji (real Japanese,
             // no spaces needed). While dictionaries load we show progress.
@@ -147,9 +185,8 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(
-                                        (if (selected) MaterialTheme.colorScheme.secondary
-                                        else MaterialTheme.colorScheme.primaryContainer)
-                                            .copy(alpha = wordAlpha)
+                                        if (selected) MaterialTheme.colorScheme.secondary
+                                        else MaterialTheme.colorScheme.primaryContainer
                                     )
                                     .clickable {
                                         clock.pause()
@@ -160,9 +197,8 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                                 Text(
                                     text = word.surface,
                                     fontSize = 30.sp,
-                                    color = (if (selected) MaterialTheme.colorScheme.onSecondary
-                                    else MaterialTheme.colorScheme.onPrimaryContainer)
-                                        .copy(alpha = wordAlpha)
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondary
+                                    else MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         } else {
@@ -170,7 +206,6 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                                 text = word.surface,
                                 fontSize = 30.sp,
                                 color = MaterialTheme.colorScheme.onBackground
-                                    .copy(alpha = wordAlpha)
                             )
                         }
                     }
@@ -231,7 +266,34 @@ fun DictionaryScreen(clock: PlaybackClock, cues: List<SubtitleCue>) {
                     }
                 }
             }
+            } // video mode
         }
+    }
+}
+
+// Compact quiet chip for secondary tools (subtitle sync etc.).
+@Composable
+fun ChipButton(
+    label: String,
+    onClick: () -> Unit,
+    highlight: Boolean = false
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (highlight) MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            label,
+            fontSize = 14.sp,
+            color = if (highlight) MaterialTheme.colorScheme.secondary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -253,7 +315,8 @@ fun PillButton(
     label: String,
     onClick: () -> Unit,
     highlight: Boolean = false,
-    icon: (@Composable () -> Unit)? = null
+    icon: (@Composable () -> Unit)? = null,
+    compact: Boolean = false
 ) {
     val contentColor = if (highlight) MaterialTheme.colorScheme.onSecondary
     else MaterialTheme.colorScheme.onSurface
@@ -265,13 +328,16 @@ fun PillButton(
                 else MaterialTheme.colorScheme.surfaceVariant
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp)
+            .padding(
+                horizontal = if (compact) 18.dp else 24.dp,
+                vertical = if (compact) 10.dp else 14.dp
+            )
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             icon?.invoke()
             Text(
                 label,
-                fontSize = 20.sp,
+                fontSize = if (compact) 16.sp else 20.sp,
                 color = contentColor,
                 modifier = if (icon != null) Modifier.padding(start = 8.dp) else Modifier
             )
@@ -308,4 +374,11 @@ fun PauseIcon(color: Color) {
             size = Size(barWidth, size.height)
         )
     }
+}
+
+// Compact signed offset: "+100s" means subs pushed later.
+private fun subOffsetLabel(offsetMs: Long): String {
+    val seconds = kotlin.math.abs(offsetMs) / 1000.0
+    val text = if (seconds % 1.0 == 0.0) seconds.toInt().toString() else seconds.toString()
+    return if (offsetMs >= 0) "-$text s" else "+$text s"
 }
