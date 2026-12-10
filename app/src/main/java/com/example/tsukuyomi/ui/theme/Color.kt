@@ -2,10 +2,12 @@ package com.example.tsukuyomi.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
-
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+// Moonlit night palette — Tsukuyomi.
+val NightSky = Color(0xFF0D1119)        // background: deep night
+val NightSurface = Color(0xFF141A26)    // raised surface
+val MoonSilver = Color(0xFFBFCFE6)      // primary: moonlight
+val MoonGold = Color(0xFFD9C89A)        // accent: soft moon gold
+val MoonText = Color(0xFFE3E8F2)        // main text
+val MutedMoonText = Color(0xFFA9B4C9)   // secondary text
+val ChipNight = Color(0xFF2A3450)       // word chip background
+val ChipMoon = Color(0xFFD7E1F2)        // word chip text

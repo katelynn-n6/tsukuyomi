@@ -13,7 +13,8 @@ import java.lang.Character.UnicodeScript
 data class TokenWord(
     val surface: String,   // as it appears in the subtitle
     val baseForm: String,  // dictionary form, e.g. 行き -> 行く
-    val reading: String    // katakana reading, e.g. ガッコウ
+    val reading: String,   // katakana reading, e.g. ガッコウ
+    val isParticle: Boolean // e.g. は, を, に
 )
 
 // Kuromoji wrapper. Loading the embedded dictionary takes a few seconds,
@@ -42,7 +43,8 @@ object JapaneseTokenizer {
             TokenWord(
                 surface = tok.surface,
                 baseForm = tok.baseForm ?: tok.surface,
-                reading = tok.reading ?: ""
+                reading = tok.reading ?: "",
+                isParticle = tok.allFeaturesArray.firstOrNull() == "助詞"
             )
         }
     }

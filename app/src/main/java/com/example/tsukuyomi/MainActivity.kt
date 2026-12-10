@@ -88,14 +88,25 @@ fun VideoScreen(clock: PlaybackClock, cues: List<SubtitleCue>, modifier: Modifie
     ) {
         Column(
             modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Video", fontSize = 40.sp)
+            Text("☾", fontSize = 64.sp, color = MaterialTheme.colorScheme.primary)
+            Text("Video", fontSize = 32.sp, color = MaterialTheme.colorScheme.onBackground)
             Text(
-                "${if (clock.playing) "Playing" else "Paused"} at ${formatTime(clock.positionMs)}"
+                "${if (clock.playing) "Playing" else "Paused"} at ${formatTime(clock.positionMs)}",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text("Subtitle file: ${cues.size} cues loaded")
-            Text("Last word tapped (bottom): ${SharedState.selectedWord.value?.surface ?: "—"}")
+            Text(
+                "Subtitle file: ${cues.size} cues loaded",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Last word tapped (bottom): ${SharedState.selectedWord.value?.surface ?: "—"}",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

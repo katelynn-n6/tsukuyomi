@@ -48,18 +48,25 @@ object JmdictDictionary {
                     if (count % 10_000 == 0) progress = count / 219_426f
                 }
             }
-            // Proof-of-life: log one lookup.
+            // Proof-of-life: log one lookup, plus a particle to check its entry.
             val school = lookup("学校").firstOrNull()
+            val particle = lookup("は", preferKanaOnly = true).firstOrNull()
             Log.d(
                 "Tsukuyomi",
-                "jmdict ready: ${school?.kanji?.first()} = ${school?.senses?.first()}"
+                "jmdict ready: ${school?.kanji?.first()} = ${school?.senses?.first()}" +
+                    " | particle は = ${particle?.senses?.first()}"
             )
             ready = true
         }
     }
 
-    fun lookup(form: String): List<Entry> =
-        index[form]?.map { entries[it] } ?: emptyList()
+    fun lookup(form: String, preferKanaOnly: Boolean = false): List<Entry> {
+        val ids = index[form] ?: return emptyList()
+        val found = ids.map { entries[it] }
+        // Particles and other function words are kana-only entries;
+        // kanji homophones like 羽/端 must not drown them out.
+        return if (preferKanaOnly) found.sortedByDescending { it.kanji.isEmpty() } else found
+    }
 
     private fun addIndex(key: String, id: Int) {
         index.getOrPut(key) { mutableListOf() }.add(id)
