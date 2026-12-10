@@ -33,6 +33,16 @@
             android:resource="@xml/file_paths" />
     </provider>
 
+        <!-- Debug-only: adb can't screencap presentation displays, so the
+             app renders its own bottom screen on demand. -->
+        <receiver
+            android:name=".DebugCaptureReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.tsukuyomi.CAPTURE_BOTTOM" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

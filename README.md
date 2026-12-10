@@ -10,6 +10,13 @@ Named after the Shinto moon deity and inspired by Sailor Moon.
 
 Download the APK from the [Releases page](https://github.com/katelynn-n6/tsukuyomi/releases) and open it on the device. Android will ask once for permission to install from an unknown source. No account, no Android Studio, and the app runs fully offline.
 
+## Screens
+
+| Top screen | Bottom screen |
+|---|---|
+| ![Setup on the top screen](screenshots/top_setup.png) | ![Setup on the bottom screen](screenshots/bottom_setup.png) |
+| ![Video with outlined subtitles](screenshots/top_video.jpg) | ![Tappable words and dictionary tools](screenshots/bottom_video.png) |
+
 ## How it works
 
 1. **Load your videos and subtitles.**

@@ -56,6 +56,9 @@ class DictionaryPresentation(
     display: Display
 ) : Presentation(activity, display) {
 
+    // Exposed for the debug capture receiver.
+    var composeView: ComposeView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Touch works, but the bottom window never takes key focus — so
@@ -65,7 +68,7 @@ class DictionaryPresentation(
             android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         )
-        val composeView = ComposeView(activity).apply {
+        val view = ComposeView(activity).apply {
             setViewCompositionStrategy(
                 ViewCompositionStrategy.DisposeOnDetachedFromWindow
             )
@@ -93,7 +96,8 @@ class DictionaryPresentation(
                 }
             }
         }
-        setContentView(composeView)
+        composeView = view
+        setContentView(view)
     }
 }
 

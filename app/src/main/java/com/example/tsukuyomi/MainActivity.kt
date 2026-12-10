@@ -99,6 +99,12 @@ import kotlinx.coroutines.withContext
  */
 class MainActivity : ComponentActivity() {
 
+    // The capture receiver needs the live presentation; a simple static
+    // reference is fine for a debug-only tool.
+    companion object {
+        @Volatile var currentPresentation: DictionaryPresentation? = null
+    }
+
     private var presentation: Presentation? = null
     private lateinit var player: Player
     private lateinit var playerClock: PlayerClock
@@ -595,6 +601,7 @@ class MainActivity : ComponentActivity() {
         if (!overlayLaunch) {
             presentation?.dismiss()
             presentation = null
+            currentPresentation = null
         }
     }
 
@@ -616,6 +623,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         presentation?.dismiss()
         presentation = null
+        currentPresentation = null
         player.release()
     }
 
@@ -629,7 +637,10 @@ class MainActivity : ComponentActivity() {
             display.flags and Display.FLAG_PRESENTATION != 0
         } ?: return
 
-        presentation = DictionaryPresentation(this, secondary).also { it.show() }
+        presentation = DictionaryPresentation(this, secondary).also {
+            it.show()
+            currentPresentation = it
+        }
     }
 }
 
