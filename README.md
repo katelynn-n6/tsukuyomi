@@ -8,14 +8,14 @@ Named after the Shinto moon deity and inspired by Sailor Moon.
 
 ## Installing
 
-Download the APK from the [Releases page](https://github.com/katelynn-n6/tsukuyomi/releases) and open it on the device. Android will ask once for permission to install from an unknown source. No account, no Android Studio, and the app runs fully offline.
+Download the APK from the [Releases page](https://github.com/katelynn-n6/tsukuyomi/releases) and open it on the device. Android will ask once for permission to install from an unknown source. The app runs fully offline. If you want to export cards to Anki, you will need to install and set up [AnkiDroid](https://play.google.com/store/apps/details?id=com.ichi2.anki) too.
 
 ## Screens
 
-| Top screen | Bottom screen |
-|---|---|
-| ![Setup on the top screen](screenshots/top_setup.png) | ![Setup on the bottom screen](screenshots/bottom_setup.png) |
-| ![Video with outlined subtitles](screenshots/top_video.jpg) | ![Tappable words and dictionary tools](screenshots/bottom_video.png) |
+| | Setup | Video playing |
+|---|---|---|
+| Top screen | ![Setup on the top screen](screenshots/top_setup.png) | ![Video with outlined subtitles](screenshots/top_video.jpg) |
+| Bottom screen | ![Setup preview on the bottom screen](screenshots/bottom_setup.png) | ![Tappable words and dictionary card](screenshots/bottom_video.png) |
 
 ## How it works
 
