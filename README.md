@@ -8,10 +8,10 @@ Named for the Shinto moon deity. The palette follows suit.
 
 ## The loop
 
-1. **Setup** — pick a video (映像) and its SRT file (字幕) from the device's storage.
+1. **Setup** — pick a video (映像) and its SRT file (字幕) from the device's storage. Previously-watched videos reattach their subtitles, sync offset, and watch position automatically.
 2. **Watch** — video plays full-screen on the top display, subtitles over it with a thick outline.
 3. **Mine** — the current subtitle line appears on the bottom screen, split into words. Tap any word: playback pauses and a dictionary card shows the reading, part of speech, and definitions.
-4. *(in progress)* **Export** — one tap to AnkiDroid, with the sentence, screenshot, and audio attached.
+4. **Export** — tap ＋Anki and the word lands in AnkiDroid with its reading, meanings, the full sentence, a screenshot of the exact scene, and the source+timestamp — one tap, gold card done.
 
 ## Screens
 
@@ -31,7 +31,9 @@ The Thor is a gaming handheld first, so the gamepad is a first-class citizen:
 - **X** — toggle on-screen controls
 - **Y** — "Subs start here" (one-tap subtitle resync for badly-matched SRTs)
 
-Subtitle timing can also be nudged in half-second steps, or snapped wholesale with **Subs start here**: pause at the moment the first line is spoken, tap once, done — no matter how far off the file was.
+Subtitle timing can also be nudged in half-second steps, or snapped wholesale with **Subs start here**: pause at the moment the first line is spoken, tap once, done — no matter how far off the file was. The sync and pairing are remembered per video, so you only ever do it once per episode.
+
+Exported words keep a faint gold tint in the subtitle line — you can see at a glance which vocabulary you've already mined.
 
 ## Under the hood
 
@@ -40,6 +42,8 @@ Subtitle timing can also be nudged in half-second steps, or snapped wholesale wi
 - **AndroidX Media3 / ExoPlayer** for playback, rendered through a `TextureView` (the Thor's compositor mishandles SurfaceView's video layers — audio plays, screen stays black).
 - **Kuromoji (ipadic)** for tokenization — real unspaced Japanese splits into words on-device, with dictionary-base-form resolution so conjugated verbs and particles look up correctly.
 - **JMdict** (219k entries, via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), preprocessed to a compact 24 MB JSONL) parsed and indexed in memory at startup in about a second. Particle tokens prefer kana-only entries, so は is the topic particle, not 羽 (feather).
+- **AnkiDroid** via its ContentProvider API — a Tsukuyomi note type and deck are created automatically on first export; the current video frame is attached via `TextureView.getBitmap()` through a FileProvider.
+- **Per-video library** — a small JSON store remembers each video's subtitle pairing, sync offset, and watch position.
 
 ## Building
 
@@ -57,7 +61,10 @@ Install on the device with USB debugging enabled, or use Android Studio's Run. T
 - [x] SRT parsing, playback-synced subtitles, tap-to-pause
 - [x] Kuromoji tokenization + JMdict lookups
 - [x] Media3 video, immersive mode, gamepad controls, subtitle resync
-- [ ] AnkiDroid export (sentence, screenshot, audio) — in progress
+- [x] AnkiDroid export: word + reading + meanings + sentence + screenshot
+- [ ] Sentence audio for cards
+- [ ] Settings (target deck, subtitle appearance, autoplay)
+- [ ] Recent-episodes list on the setup screen
 
 ## Dictionary data license
 
