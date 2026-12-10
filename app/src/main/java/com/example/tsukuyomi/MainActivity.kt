@@ -76,8 +76,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.lifecycleScope
 import com.ichi2.anki.FlashCardsContract
 import com.ichi2.anki.api.AddContentApi
@@ -398,8 +400,6 @@ class MainActivity : ComponentActivity() {
         persistLibraryState()
         player.pause()
         videoLoaded.value = false
-        WindowCompat.getInsetsController(window, window.decorView)
-            .show(WindowInsetsCompat.Type.systemBars())
     }
 
     private val audioManager by lazy {
@@ -615,7 +615,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (videoLoaded.value) hideSystemBars()
+        // The app is always immersive: no status bar or nav line anywhere.
+        hideSystemBars()
         showBottomScreen()
     }
 
@@ -730,6 +731,7 @@ fun VideoScreen(
                         }
                     )
                 }
+                Spacer(Modifier.height(12.dp))
                 RecentEpisodes(onResume = onResume, onRemove = onRemove)
             }
                 // Gear goes after the column: later children draw on top,
@@ -915,6 +917,24 @@ fun XIcon(color: Color) {
 // window can't take keyboard focus, and the deck name needs a keyboard.
 @Composable
 fun SettingsDialog(onDismiss: () -> Unit) {
+    // A dialog is its own window, so it needs the immersive treatment
+    // separately or the nav-bar divider line shows beneath it.
+    val dialogView = LocalView.current
+    LaunchedEffect(Unit) {
+        val window = (dialogView.parent as? DialogWindowProvider)?.window
+            ?: return@LaunchedEffect
+        // Edge-to-edge + no contrast scrim: otherwise Android draws a
+        // white divider line at the dialog's bottom edge.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.setNavigationBarContrastEnforced(false)
+            window.setStatusBarContrastEnforced(false)
+        }
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {},
@@ -1199,7 +1219,7 @@ fun EnglishCard(filename: String?, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    filename ?: "tap to add — not required",
+                    filename ?: "tap to add",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
