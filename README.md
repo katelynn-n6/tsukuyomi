@@ -1,0 +1,64 @@
+# 月読 — Tsukuyomi
+
+A dual-screen Japanese sentence-mining video player, built for the **AYN Thor** handheld.
+
+Tsukuyomi turns the Thor into a dedicated immersion station: anime plays on the top screen with subtitles rendered over the video, while the bottom screen shows the same line broken into tappable words with full dictionary lookups. Tap a word, playback pauses, and the definition appears — the complete sentence-mining loop, no second device, no window juggling.
+
+Named for the Shinto moon deity. The palette follows suit.
+
+## The loop
+
+1. **Setup** — pick a video (映像) and its SRT file (字幕) from the device's storage.
+2. **Watch** — video plays full-screen on the top display, subtitles over it with a thick outline.
+3. **Mine** — the current subtitle line appears on the bottom screen, split into words. Tap any word: playback pauses and a dictionary card shows the reading, part of speech, and definitions.
+4. *(in progress)* **Export** — one tap to AnkiDroid, with the sentence, screenshot, and audio attached.
+
+## Screens
+
+| Top display | Bottom display |
+|---|---|
+| Setup: file cards → Start | Setup: subtitle preview (sanity-check the right episode) |
+| Video + outlined subtitle, tap for seek bar | Tappable words, dictionary cards, subtitle sync tools |
+
+## Controls
+
+The Thor is a gaming handheld first, so the gamepad is a first-class citizen:
+
+- **D-pad ← →** — seek ±10s
+- **D-pad ↑ ↓** — volume
+- **A** — play / pause
+- **B** — exit to setup
+- **X** — toggle on-screen controls
+- **Y** — "Subs start here" (one-tap subtitle resync for badly-matched SRTs)
+
+Subtitle timing can also be nudged in half-second steps, or snapped wholesale with **Subs start here**: pause at the moment the first line is spoken, tap once, done — no matter how far off the file was.
+
+## Under the hood
+
+- **Kotlin + Jetpack Compose**, Material 3 with a custom moonlit dark theme and M PLUS Rounded 1c (covers both Latin and Japanese).
+- **Dual screen** via the Presentation API — the bottom display reports `FLAG_PRESENTATION`, so the app projects its dictionary UI there natively.
+- **AndroidX Media3 / ExoPlayer** for playback, rendered through a `TextureView` (the Thor's compositor mishandles SurfaceView's video layers — audio plays, screen stays black).
+- **Kuromoji (ipadic)** for tokenization — real unspaced Japanese splits into words on-device, with dictionary-base-form resolution so conjugated verbs and particles look up correctly.
+- **JMdict** (219k entries, via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), preprocessed to a compact 24 MB JSONL) parsed and indexed in memory at startup in about a second. Particle tokens prefer kana-only entries, so は is the topic particle, not 羽 (feather).
+
+## Building
+
+Requires Android Studio (or just the SDK + a JDK 17+ and Gradle from the wrapper).
+
+```
+./gradlew :app:installDebug
+```
+
+Install on the device with USB debugging enabled, or use Android Studio's Run. The JMdict and tokenizer data ship inside the APK (~55 MB) so everything works fully offline.
+
+## Status
+
+- [x] Dual-screen rendering + touch on both displays
+- [x] SRT parsing, playback-synced subtitles, tap-to-pause
+- [x] Kuromoji tokenization + JMdict lookups
+- [x] Media3 video, immersive mode, gamepad controls, subtitle resync
+- [ ] AnkiDroid export (sentence, screenshot, audio) — in progress
+
+## Dictionary data license
+
+This project uses the [JMdict/EDICT](http://www.edrdg.org/jmdict/edict.html) and related dictionary files, which are the property of the Electronic Dictionary Research and Development Group, and are used in conformance with the Group's license (Creative Commons Attribution-ShareA licence).
