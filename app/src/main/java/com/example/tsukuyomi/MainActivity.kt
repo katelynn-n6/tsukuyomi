@@ -1,6 +1,7 @@
 package com.example.tsukuyomi
 
 import android.app.Presentation
+import android.util.Log
 import android.widget.Toast
 import android.content.Context
 import android.hardware.display.DisplayManager
@@ -326,6 +327,7 @@ class MainActivity : ComponentActivity() {
             enSubOffsetMs.value = 0
         }
         player.playWhenReady = videoLoaded.value
+        prepareDigest()
     }
 
     private fun onSubtitlesPicked(uri: Uri) {
@@ -342,6 +344,7 @@ class MainActivity : ComponentActivity() {
         val raw = contentResolver.openInputStream(uri)
             ?.bufferedReader()?.use { it.readText() } ?: return
         cuesState.value = SrtParser.parse(raw)
+        prepareDigest()
         persistLibraryState()
     }
 
@@ -437,9 +440,13 @@ class MainActivity : ComponentActivity() {
 
     // AYN Thor gamepad -> video controls.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        // B must never quit the app — leaving is Home's job. Swallow it
-        // on the setup screen where Android would otherwise treat it as Back.
+        // B never quits the app: setup swallows it, video uses it for
+        // AI explain. Leaving the video is the dedicated Back key's job.
         if (keyCode == KeyEvent.KEYCODE_BUTTON_B && !videoLoaded.value) return true
+        if (keyCode == KeyEvent.KEYCODE_BACK && videoLoaded.value) {
+            exitToSetup()
+            return true
+        }
         if (!videoLoaded.value) return super.onKeyDown(keyCode, event)
         val clock = clockState.value
         when (keyCode) {
@@ -459,7 +466,9 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_UP -> { volume(+1); return true }
             KeyEvent.KEYCODE_DPAD_DOWN -> { volume(-1); return true }
             KeyEvent.KEYCODE_BUTTON_A -> { clock?.toggle(); return true }
-            KeyEvent.KEYCODE_BUTTON_B -> { exitToSetup(); return true }
+            // B sends the line to the explain Worker; the breakdown
+            // lands on the bottom screen under the word panel.
+            KeyEvent.KEYCODE_BUTTON_B -> { explainCurrentSentence(); return true }
             // X toggles the English line while you watch — no reaching
             // for the bottom screen. Controls appear on screen tap.
             KeyEvent.KEYCODE_BUTTON_X -> {
@@ -539,6 +548,91 @@ class MainActivity : ComponentActivity() {
         return cuesState.value.lastOrNull { it.startMs <= pos }?.text ?: ""
     }
 
+    // Gamepad B: ask the Worker for a breakdown of the current line.
+    // The selected word rides along as context when there is one.
+    private fun explainCurrentSentence() {
+        val sentence = currentCueText()
+        if (sentence.isBlank()) {
+            Toast.makeText(this, "no line to explain", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // One request at a time: impatient re-presses must not stack.
+        if (SharedState.explainLoading.value) return
+        // Already-explained lines answer instantly and cost nothing.
+        val videoKey = currentVideoUri?.toString() ?: ""
+        ExplainStore.load(this, videoKey, sentence)?.let {
+            SharedState.explanation.value = it
+            return
+        }
+        if (Settings.aiEndpoint.isBlank() && BuildConfig.EXPLAIN_URL.isBlank()) {
+            Toast.makeText(this, "set the AI URL in settings", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // The paired English line, if EN subs are loaded — same offset
+        // as the on-screen pairing, so it matches what she sees.
+        val enLine = enCuesState.value.lastOrNull {
+            it.startMs <= (clockState.value?.positionMs ?: 0L) + enSubOffsetMs.value
+        }?.text
+        // Up to two earlier lines: who's speaking, what preceded.
+        val pos = (clockState.value?.positionMs ?: 0L) + subOffsetMs.value
+        val previous = cuesState.value.filter { it.startMs <= pos }
+            .takeLast(3).dropLast(1).joinToString("\n") { it.text }
+        SharedState.explainLoading.value = true
+        lifecycleScope.launch {
+            AiExplainer.explain(
+                SharedState.selectedWord.value,
+                sentence,
+                SharedState.videoDigest.value,
+                enLine,
+                previous
+            )
+                .onSuccess {
+                    ExplainStore.save(this@MainActivity, videoKey, sentence, it)
+                    SharedState.explanation.value = it
+                }
+                .onFailure {
+                    // Keep the reason visible while the feature is new.
+                    Log.w("Tsukuyomi", "explain failed", it)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "explain failed: ${it.message?.take(80)}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            SharedState.explainLoading.value = false
+        }
+    }
+
+    // One background pass when subs arrive: the Worker reads the whole
+    // script and returns a compact digest, cached per video on disk.
+    // Explains then carry it as context, so the model knows the cast.
+    private fun prepareDigest() {
+        val uri = currentVideoUri ?: return
+        val cues = cuesState.value
+        if (cues.isEmpty()) {
+            SharedState.videoDigest.value = null
+            return
+        }
+        // "|v2" busts older caches: digests without the EN script.
+        val key = uri.toString() + "|v2"
+        DigestStore.load(this, key)?.let {
+            SharedState.videoDigest.value = it
+            return
+        }
+        lifecycleScope.launch {
+            val script = cues.joinToString("\n") { it.text }.take(50_000)
+            // EN subs ride along for name romanization and grounding.
+            val enScript = enCuesState.value.takeIf { it.isNotEmpty() }
+                ?.joinToString("\n") { it.text }?.take(50_000)
+            AiExplainer.digest(script, enScript)
+                .onSuccess {
+                    DigestStore.save(this@MainActivity, key, it)
+                    SharedState.videoDigest.value = it
+                }
+                .onFailure { Log.w("Tsukuyomi", "digest failed", it) }
+        }
+    }
+
     // Send the selected word to AnkiDroid with its sentence and frame.
     fun exportToAnki(word: TokenWord) {
         if (!AnkiExporter.isInstalled(this)) {
@@ -557,7 +651,7 @@ class MainActivity : ComponentActivity() {
             val match = lookupWord(word).firstOrNull()
             val card = MineCard(
                 word = word,
-                sentence = currentCueText(),
+                sentence = highlightWordIn(currentCueText(), word.surface),
                 source = "${videoName.value ?: "video"} · ${formatTime(clockState.value?.positionMs ?: 0)}",
                 reading = match?.kana?.joinToString("・") ?: kataToHira(word.reading),
                 meaning = match?.senses?.take(3)?.joinToString("; ") ?: "(no entry)"
@@ -964,6 +1058,16 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                         Settings.persist()
                     },
                     label = { Text("Anki deck") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = Settings.aiEndpoint,
+                    onValueChange = {
+                        Settings.aiEndpoint = it
+                        Settings.persist()
+                    },
+                    label = { Text("AI explain URL") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

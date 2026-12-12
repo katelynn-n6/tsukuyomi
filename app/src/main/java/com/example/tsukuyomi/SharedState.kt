@@ -19,4 +19,11 @@ object SharedState {
     // Bumped whenever the per-video library changes, so the recent
     // list recomposes without manual plumbing.
     val libraryVersion = mutableStateOf(0)
+    // AI breakdown of the current line (gamepad B), shown on the
+    // bottom screen. explainLoading flags an in-flight request.
+    val explanation = mutableStateOf<Explanation?>(null)
+    val explainLoading = mutableStateOf(false)
+    // Per-video script digest (premise, cast, style) sent along as
+    // context on every explain call; cached on disk per video.
+    val videoDigest = mutableStateOf<String?>(null)
 }

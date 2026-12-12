@@ -10,6 +10,9 @@
     <!-- AnkiDroid's ContentProvider permission; requested at runtime. -->
     <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
 
+    <!-- AI explain calls the Cloudflare Worker. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
 
     <application
         android:allowBackup="true"

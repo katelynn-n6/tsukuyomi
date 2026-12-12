@@ -15,6 +15,8 @@ val releaseKeystore = System.getProperty("user.home")?.let { home ->
     }
 }
 val hasReleaseKeystore = !releaseKeystore?.getProperty("storeFile").isNullOrBlank()
+// Local-only: the AI explain Worker URL. Blank in CI/source builds.
+val explainUrl = releaseKeystore?.getProperty("aiEndpoint") ?: ""
 
 android {
     namespace = "com.example.tsukuyomi"
@@ -30,6 +32,10 @@ android {
         versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Local-only (~/Documents/keys/tsukuyomi.properties): the explain
+        // Worker URL. Absent in CI/source builds, so public APKs ship blank.
+        buildConfigField("String", "EXPLAIN_URL", "\"$explainUrl\"")
     }
 
     signingConfigs {
@@ -61,6 +67,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

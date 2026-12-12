@@ -18,6 +18,14 @@ data class MineCard(
     val meaning: String
 )
 
+// Wrap the mined word in a gold span so it stands out on the Anki card.
+// AnkiDroid renders fields as HTML, so a plain span is all it takes.
+fun highlightWordIn(sentence: String, surface: String): String =
+    if (surface.isBlank() || !sentence.contains(surface)) sentence
+    else sentence.replaceFirst(
+        surface, "<span style=\"color:#e8b64a;font-weight:700\">$surface</span>"
+    )
+
 // Exports mined cards to AnkiDroid via its ContentProvider API.
 object AnkiExporter {
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -121,9 +122,12 @@ fun DictionaryScreen(
     // English runs on its own sync, defaulting to zero offset.
     val currentEn = enCues.lastOrNull { it.startMs <= clock.positionMs + enSubOffsetMs }
 
-    // A new subtitle line clears whatever was selected in the old one.
+    // A new subtitle line clears whatever was selected in the old one,
+    // plus any AI breakdown belonging to the previous line.
     LaunchedEffect(current) {
         SharedState.selectedWord.value = null
+        SharedState.explanation.value = null
+        SharedState.explainLoading.value = false
     }
 
     Surface(
@@ -279,8 +283,14 @@ fun DictionaryScreen(
                                         }
                                     )
                                     .clickable {
-                                        clock.pause()
-                                        SharedState.selectedWord.value = word
+                                        // Tap the selected word again to
+                                        // deselect it; a new word switches.
+                                        if (SharedState.selectedWord.value == word) {
+                                            SharedState.selectedWord.value = null
+                                        } else {
+                                            clock.pause()
+                                            SharedState.selectedWord.value = word
+                                        }
                                     }
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
@@ -376,6 +386,62 @@ fun DictionaryScreen(
                     }
                 }
             } // selectedWord.let
+
+            // AI breakdown of the line (gamepad B). New line clears it.
+            if (SharedState.explainLoading.value) {
+                Text(
+                    "thinking…",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            SharedState.explanation.value?.let { ex ->
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "解説 · AI",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (ex.translation.isNotBlank()) {
+                            Text(
+                                ex.translation,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        if (ex.wordRole.isNotBlank()) {
+                            Text(
+                                ex.wordRole,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        ex.grammar.forEach { (point, explain) ->
+                            Text(
+                                point,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                explain,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             } // video mode
         }
     }

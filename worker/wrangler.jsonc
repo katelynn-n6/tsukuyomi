@@ -1,0 +1,10 @@
+{
+  "name": "tsukuyomi-explain",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Workers AI runs the model; the app only knows this URL.
+  "ai": { "binding": "AI" },
+  "vars": {
+    "MODEL": "@cf/qwen/qwen3.8-27b"
+  }
+}
